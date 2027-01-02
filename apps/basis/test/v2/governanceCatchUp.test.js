@@ -3,6 +3,7 @@ import { AgentIdentity, signSpine } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { bindCircleGovernance, makeGovernanceRail } from '../../src/v2/governanceAppWiring.js';
 import { makeGovernanceCatchUp, GOV_CATCHUP_REQUEST } from '../../src/v2/governanceCatchUp.js';
+import { serveMembersOnly } from '../../src/v2/circleLanes.js';
 import { foldGovernance } from '../../src/v2/governanceLog.js';
 
 // Step 5's acceptance: the THIRD device. A proposes, B votes — C is OFFLINE throughout. On reconnect C
@@ -202,6 +203,26 @@ describe('a request that asks for the answering member\'s own address', () => {
     expect(wire.at(-1), 'not an ask-back: the agent picks the address').toEqual({ addr: 'asker', opts: { circleId: CIRCLE } });
     await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, asker: 'start/ask-back-2' });
     expect(wire.at(-1), 'an ask-back whose arrival address is not known: as before').toEqual({ addr: 'asker', opts: { circleId: CIRCLE } });
+  });
+  it('an ask-back that arrived at an address this device RETIRED is answered as the present address, never as the retired one', async () => {
+    // whoever keeps a lost device of ours holds the retired address's key too: an answer signed by it would be a second
+    // voice of it, and a member that folded the retirement refuses it. Composed as every circle lane is (circleLanes `serve`).
+    const wire = [];
+    const agent = {
+      mayServeCircle: async () => true,
+      circleAddressFor: () => 'mine-next',
+      ownAddressRetired: (circleId, address) => circleId === CIRCLE && address === 'mine-left',
+    };
+    const cu = makeGovernanceCatchUp({ ...serveMembersOnly(agent), rail, sendToPeer: (addr, payload, opts) => wire.push({ addr, opts }) });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, asker: 'start/ask-back-1' }, { to: 'mine-left' });
+    expect(wire.at(-1)).toEqual({ addr: 'asker', opts: { circleId: CIRCLE, sendAs: 'mine-next', requireSendAs: true } });
+    // an address not retired: as asked, as before
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, asker: 'start/ask-back-2' }, { to: 'mine-other' });
+    expect(wire.at(-1)).toEqual({ addr: 'asker', opts: { circleId: CIRCLE, sendAs: 'mine-other', requireSendAs: true } });
+    // retired, and no present address known: the agent picks the address (never the retired one named as a must)
+    agent.circleAddressFor = () => null;
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, asker: 'start/ask-back-3' }, { to: 'mine-left' });
+    expect(wire.at(-1).opts.sendAs).not.toBe('mine-left');
   });
   it('the ask names its own id and asks for the address', async () => {
     const wire = [];

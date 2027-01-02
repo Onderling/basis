@@ -347,6 +347,11 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
       return !!mine && ownRetirement(circleId, mine, refIn(circleId)) !== null;
     } catch { return false; }
   };
+  /** Whether THIS address of the circle's self was retired, as this device's own copy of the lane says (the retirement's
+   *  reveal verified against the self's own ceremony): kept across a restart, unlike what one run heard. */
+  rail.ownAddressWasRetired = (circleId, address) => {
+    try { return typeof address === 'string' && !!address && ownRetirement(circleId, address, refIn(circleId)) !== null; } catch { return false; }
+  };
   /**
    * Whether ANOTHER device signed on this lane as the address this one speaks from now, without knowing of this one. What
    * an address signs is one chain, and each device that takes an address over goes on from its last statement; two first

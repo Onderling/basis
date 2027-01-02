@@ -57,6 +57,30 @@ describe('the inbound wiring', () => {
     expect(noted).toEqual([['circle-recipe-broadcast', 'not-a-member']]);
   });
 
+  // A broadcast at the person key is judged by no circle door on the wire, so these doors ask the member check the circle
+  // door agrees with (`memberRowAtTheDoor`): a key it refuses (a retiring row's canonical key, circleSenderAuthorization.js)
+  // keeps no recipe, no file, and is answered no file, even though the plain roster lookup still names its row.
+  it('the recipe and circle-file doors refuse what the circle door refuses, whatever the plain roster lookup says', async () => {
+    const LOST = 'anna-canonical'; const row = { webid: 'anna' };
+    const agent = {
+      isMemberOf: async () => true, memberRowOf: async () => row,
+      memberRowAtTheDoor: async (cid, addr) => (addr === LOST ? null : row),
+    };
+    const blobs = { get: vi.fn(async () => 'sealed-bytes'), put: vi.fn(async () => {}), list: vi.fn(async () => []) };
+    const noted = []; const pendingStore = { set: vi.fn() };
+    const { handlers } = buildInboundWiring({ agent, callSkill: vi.fn(async () => ({})), recipe: { pendingStore }, circleMedia: { blobs },
+      refusedAt: (lane) => (why) => noted.push([lane, why]) });
+    await handlers['circle-recipe-broadcast'](LOST, { subtype: 'circle-recipe-broadcast', circleId: 'c1', msgId: 'm1', ts: 1, recipe: { version: 1 } });
+    await handlers['circle-media-bytes'](LOST, { subtype: 'circle-media-bytes', circleId: 'c1', msgId: 'm2', ts: 1, key: 'k1abcdefgh', sealed: 'x' });
+    await handlers['circle-media-request'](LOST, { subtype: 'circle-media-request', circleId: 'c1', msgId: 'm3', ts: 1, key: 'k1abcdefgh', digest: 'x' });
+    expect(noted).toEqual([['circle-recipe-broadcast', 'not-a-member'], ['circle-media-bytes', 'not-a-member'], ['circle-media-request', 'not-a-member']]);
+    expect(pendingStore.set).not.toHaveBeenCalled();
+    expect(blobs.put).not.toHaveBeenCalled();
+    // the member the door admits: the recipe is kept
+    await handlers['circle-recipe-broadcast']('anna-next', { subtype: 'circle-recipe-broadcast', circleId: 'c1', msgId: 'm4', ts: 1, recipe: { version: 1 } });
+    expect(pendingStore.set).toHaveBeenCalledTimes(1);
+  });
+
   it('no entry of its own shadows a lane entry, whatever is passed', () => {
     const { handlers, lanes } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every() });
     for (const k of Object.keys(lanes.handlers)) expect(handlers[k], `lane entry ${k} was replaced`).toBe(lanes.handlers[k]);

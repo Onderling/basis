@@ -120,7 +120,7 @@ describe('a file over the cap at the door', () => {
   });
   it('the inbound wiring hands keepsOverCap to the door only when the shell says it', async () => {
     const box = memoryBlobs(); const phone = memoryBlobs();
-    const agent = { isMemberOf: async () => true, memberRowOf: async () => ({ webid: 'ann' }) };
+    const agent = { memberRowAtTheDoor: async () => ({ webid: 'ann' }) };
     const frame = { circleId: 'c1', key: 'k1abcdefgh', sealed: big };
     await buildInboundWiring({ agent, callSkill: async () => ({}), circleMedia: { blobs: box, keepsOverCap: true } }).handlers['circle-media-bytes']('ann', frame);
     await buildInboundWiring({ agent, callSkill: async () => ({}), circleMedia: { blobs: phone } }).handlers['circle-media-bytes']('ann', frame);
@@ -146,7 +146,7 @@ describe('the circle-media-bytes door', () => {
   });
   it('the inbound wiring every shell builds carries the door when it is handed the device store', () => {
     const blobs = memoryBlobs();
-    const { handlers } = buildInboundWiring({ agent: { isMemberOf: () => true }, callSkill: async () => ({}), circleMedia: { blobs } });
+    const { handlers } = buildInboundWiring({ agent: { memberRowAtTheDoor: () => ({ webid: 'ann' }) }, callSkill: async () => ({}), circleMedia: { blobs } });
     expect(typeof handlers['circle-media-bytes']).toBe('function');
     expect(buildInboundWiring({ agent: {}, callSkill: async () => ({}) }).handlers['circle-media-bytes']).toBeUndefined();
   });

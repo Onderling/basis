@@ -43,8 +43,10 @@ const RETRY_REFUSED_MS = 2000;
  *   to a whole circle names them (missingAddresses.js, the membership lane only)
  * @param {(a: {circleId: string, to: string, names: string[], own: object|null}) => Promise<void>} [deps.tellAddresses]  answers
  *   those; `own`: the announcement the asker sent of itself
+ * @param {(circleId: string, to: string) => string|null} [deps.answerAsFor]  the address an ask-back that arrived at `to` is
+ *   answered as (circleLanes `serveMembersOnly`: `to`, unless this device retired it); null: the agent picks
  */
-export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null, onNew = null } = {}) {
+export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null, onNew = null, answerAsFor = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
   // one mechanism, per-lane wire names. (Content lanes don't use this — they ride the windowed
   // `frontierReplay`; pull-all is for the small deny-wins lanes where completeness is the point.)
@@ -111,7 +113,11 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       // lets in only the answer that comes from it (restoredCircleAskBack.js `admits`). The address this member is
       // otherwise spoken to from (speakAsHeard.js) can be an older one, which the asker may have folded as retired: the
       // answer sent as that one was refused at its door, and it never learned the address it asked.
-      const asAsked = isAskBack(payload) && typeof to === 'string' && to ? { sendAs: to, requireSendAs: true } : {};
+      // …unless this device RETIRED that address (the composer says which to answer as instead: the present one). Whoever
+      // keeps a lost device of ours holds that key too; an answer signed by it would be a second voice of it.
+      let as = isAskBack(payload) && typeof to === 'string' && to ? to : null;
+      if (as && typeof answerAsFor === 'function') { try { as = answerAsFor(circleId, as) ?? null; } catch { as = null; } }
+      const asAsked = as ? { sendAs: as, requireSendAs: true } : {};
       await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload), ...(own ? { announcement: own } : {}) }, { circleId, ...asAsked });
     } catch { /* serving is best-effort — the requester retries on its next reconnect */ }
   }

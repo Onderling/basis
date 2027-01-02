@@ -274,7 +274,7 @@ export function makeCircleMediaPeerHandler({ blobs, isMember, memberRefOf, keeps
   const NOT_TAKEN = { refused: true };
   return async function circleMediaDoor(fromAddr, payload) {
     const circleId = payload?.circleId;
-    // the roster's answer is AWAITED: the shells compose the agent's async isMemberOf, and a promise read as an answer is
+    // the roster's answer is AWAITED: the shells compose the agent's async member check, and a promise read as an answer is
     // truthy (every sender a member); a check that throws is a no
     let member = false;
     try { member = typeof circleId === 'string' && typeof isMember === 'function' && (await isMember(circleId, fromAddr)) === true; } catch { member = false; }
@@ -392,25 +392,38 @@ export function circleMediaAskArgs({ circleId, line, posterRef }) {
 }
 
 /**
+ * Is the SENDER of a circle's traffic that arrived at an address that is no circle's (a broadcast at the person key) a
+ * member of that circle, as the circle door would have it: the agent's roster row, refused for a key the circle door
+ * refuses (`memberRowAtTheDoor`). One member check for every such door (the circle files here, the recipes in
+ * inboundWiring.js); an agent without it admits nobody.
+ * @param {{memberRowAtTheDoor?: Function}} agent
+ * @returns {(circleId: string, addr: string) => Promise<boolean>}
+ */
+export function senderIsMemberOf(agent) {
+  return async (circleId, addr) => !!(await agent?.memberRowAtTheDoor?.(circleId, addr));
+}
+
+/**
  * THE TWO DOORS a device registers for circle files (`bytes`, `request`; the caller keys them by subtype), composed once (inboundWiring, and every harness that stands in
  * for a shell): `circle-media-bytes` keeps what a member fans or answers; `circle-media-request` answers a member who
  * asks for a file this device holds, through the fan op narrowed to that member.
  *
  * @param {object} o
  * @param {{get: Function, put: Function}} o.blobs
- * @param {{isMemberOf?: Function, memberRowOf?: Function}} o.agent
+ * @param {{memberRowAtTheDoor?: Function}} o.agent
  * @param {Function} o.callSkill
  * @param {boolean} [o.keepsOverCap]  the box: keeps a file over the fan's cap that a member sends it unasked
  * @param {(subtype: string) => (why: string) => void} [o.refusedAt]
  */
 export function circleMediaDoors({ blobs, agent, callSkill, keepsOverCap = false, refusedAt = () => () => {} }) {
+  const memberRefOf = async (cid, addr) => (await agent?.memberRowAtTheDoor?.(cid, addr))?.webid ?? null;
   return {
     bytes: makeCircleMediaPeerHandler({ blobs, keepsOverCap, onRefused: refusedAt('circle-media-bytes'),
-      isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false,
+      isMember: senderIsMemberOf(agent),
       // who answered, as the member ref the ask named (the poster): a file over the fan's cap is kept only from them
-      memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null }),
+      memberRefOf }),
     request: makeCircleMediaRequestHandler({ blobs, onRefused: refusedAt('circle-media-request'),
-      memberRefOf: async (cid, addr) => (await agent?.memberRowOf?.(cid, addr))?.webid ?? null,
+      memberRefOf,
       answer: ({ circleId, key, sealed, to }) => callSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, to }) }),
   };
 }

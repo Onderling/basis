@@ -153,4 +153,13 @@ describe('a member is spoken to from the address it admits', () => {
     s.read({ from: 'bob', to: 'new', payload: { circleId: C, text: 'hi' } }, asks);
     expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
   });
+
+  it('says which own addresses this device retired, per circle (an ask-back is never answered as one)', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    expect(s.isRetired(C, 'old')).toBe(false);
+    s.retired(C, 'old');
+    expect([s.isRetired(C, 'old'), s.isRetired(C, 'new'), s.isRetired('other-circle', 'old'), s.isRetired(C, null)]).toEqual([true, false, false, false]);
+    s.forget(C);
+    expect(s.isRetired(C, 'old')).toBe(false);
+  });
 });

@@ -40,6 +40,8 @@ import { openSealed, newPod } from './support/restoredOwner.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../src/v2/circleAddressAnnounce.js';
 import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
+import { senderIsMemberOf } from '../src/v2/circleMediaFan.js';
+import { serveMembersOnly } from '../src/v2/circleLanes.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
 const live = (row) => [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
@@ -168,7 +170,25 @@ async function cutOffInACircleOfTwo() {
       });
       return { to, stop: untap };
     };
-    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, close };
+    /** What B's doors make of the canonical key on its row of A (the one every device of A holds, a lost one too). */
+    const canonicalOfA = async () => {
+      const key = (await rowOfA())?.pubKey ?? null;
+      return {
+        key,
+        served: key ? await B.agent.mayServeCircle(key, G) : null,
+        // the member check of the doors that take a circle broadcast at the person key (recipes, circle files)
+        member: key ? await senderIsMemberOf(B.agent)(G, key) : null,
+        // …and of the address A retired, which a lost device of A signs with too
+        oldMember: await senderIsMemberOf(B.agent)(G, old),
+      };
+    };
+    /** A starts cold once more on the same storage, after it said the retirement: nothing of the last run in memory. */
+    const coldStart = async () => {
+      await teardown(again);
+      const cold = await bootRealAgentNode('A-cold', { agentOpts: stays }); nodes.push(cold);
+      return { cold, old, now, G };
+    };
+    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, canonicalOfA, coldStart, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -187,6 +207,7 @@ describe('a retirement folded before what the old address still carried: the sam
     try {
       await s.announceNext();
       await s.retireFirst();
+      expect((await s.canonicalOfA()).oldMember, 'in X: the retired address is no member at the recipe and file doors').toBe(false);
       // the pull B's refusal of the old address starts goes to A's live address, the next one, and never to the old
       const sent = s.sendsOfBToA();
       try {
@@ -212,6 +233,33 @@ describe('a retirement folded before what the old address still carried: the sam
       await s.retireFirst();
       expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
       await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  // THE ROW'S CANONICAL KEY IN Y: B's row of A names the retired address and no live one. That key is on every device of
+  // A, a lost one too: B serves it no lane and takes nothing from it as a member's, at the circle door nor at the doors
+  // that take a circle broadcast at the person key. A's present device still comes back, as its next address.
+  it('Y, the retirement first: the canonical key of A\'s row is served nothing and is no member until the next address folds', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      await s.retireFirst();
+      const y = await s.canonicalOfA();
+      expect(typeof y.key, 'the scene: B\'s row of A carries a canonical key').toBe('string');
+      expect({ served: y.served, member: y.member, oldMember: y.oldMember }, 'in Y').toEqual({ served: false, member: false, oldMember: false });
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  // AFTER A COLD START A still knows which of its addresses it retired (its own copy of the membership lane), so an
+  // ask-back that comes to the retired one is answered as the present address (circleLanes `answerAsFor`), never as it
+  it('a cold start after the retirement: A still answers an ask-back at the retired address as its present one', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      const { cold, old, now, G } = await s.coldStart();
+      expect(cold.agent.circleAddressFor(G), 'the scene: A stands at the next address').toBe(now);
+      expect([cold.agent.ownAddressRetired(G, old), cold.agent.ownAddressRetired(G, now)], 'retired: the old one, not the present one').toEqual([true, false]);
+      expect(serveMembersOnly(cold.agent).answerAsFor(G, old), 'an ask-back at the old address is answered as').toBe(now);
     } finally { await s.close(); }
   }, 300_000);
 

@@ -21,7 +21,7 @@ import { blockedFirst, blockedAll } from './directDoors.js';
 import { processRefusalLog } from './refusalLog.js';
 import { makeCircleGovernancePeerHandler } from './circleLogReceiver.js';
 import { makeCircleRecipePeerHandler } from './circleRecipeReceiver.js';
-import { circleMediaDoors } from './circleMediaFan.js';
+import { circleMediaDoors, senderIsMemberOf } from './circleMediaFan.js';
 import { makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin } from './circleAddressAnnounce.js';
 import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse } from '../core/handlers/groupRedeem.js';
 import { makeHandleCalendarInvite } from '../core/handlers/calendarInvite.js';
@@ -151,7 +151,7 @@ export function buildInboundWiring({
     } : {}),
     ...(recipe?.pendingStore ? {
       'circle-recipe-broadcast': makeCircleRecipePeerHandler({ pendingStore: recipe.pendingStore, dedup: recipe.dedup ?? new Set(), logger,
-        isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false, onRefused: refusedAt('circle-recipe-broadcast') }),
+        isMember: senderIsMemberOf(agent), onRefused: refusedAt('circle-recipe-broadcast') }),
     } : {}),
     // a circle file's sealed bytes, fanned once by the member who posted it, and a member's ask for one this device holds
     ...(circleMedia?.blobs ? (() => {

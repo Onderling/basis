@@ -9369,6 +9369,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     isMemberOf: async (circleId, address) => !!(await memberRowOf(circleId, address)),
     // THAT member's roster row (null: not a member here): a door that answers one member alone needs its webid
     memberRowOf: (circleId, address) => memberRowOf(circleId, address),
+    memberRowAtTheDoor: (c, a) => (circleSenders.refusesAsRetiringRow(c, a) ? null : memberRowOf(c, a)),   // a sender's row as the circle door has it (circleMediaFan.js `senderIsMemberOf`); never asked by webid
     // is this address one of this person's own devices (this one, or a sibling on any self's device list)?
     isOwnDevice: async (address) => {
       if (typeof address !== 'string' || !address) return false;
@@ -10441,6 +10442,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     readCircleRosterFirst: (circleId) => readCircleRosterFirst(circleId),
     /** A membership change landed: record again who may speak there, never the peer bindings (why: circleLanes `membershipLanded`). */
     rereadCircleSenders: (circleId) => rereadCircleRoster(circleId),
+    ownAddressRetired: (c, a) => speakAsHeard.isRetired(c, a) || membershipRail?.ownAddressWasRetired?.(c, a) === true,   // this run's, or the lane's after a restart: an ask-back is never answered as it (circleLanes `answerAsFor`)
     mayServeCircle: async (from, circleId) => circleSenders.maySpeakIn(circleId, from) || (await siblingsFor({ circleId })).includes(from),   // circleLanes `serveMembersOnly`
     /** Diagnostics for `/security-status`: how strong this device's membership check actually is. */
     circleSenderAuthorization: () => ({

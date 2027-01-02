@@ -1976,7 +1976,7 @@ function CircleDetail({
         ) : activeTab === 'lists' ? (
           // Lists tab: the circle's lists screen itself (make a list, add an entry, tick one off), the one its menu opened
           <View testID="circle-detail-lists" style={{ flex: 1 }}>
-            <CircleListsScreen embedded circleId={circle?.id} storeFor={circleStoreFor} onCircleChanged={onCircleChanged} callSkill={rawCallSkill} onRefusal={tellRefusal} />
+            <CircleListsScreen embedded circleId={circle?.id} storeFor={circleStoreFor} onCircleChanged={onCircleChanged} callSkill={rawCallSkill} onRefusal={tellRefusal} selfIn={selfIn} />
           </View>
         ) : activeTab === 'tasks' ? (
           // Taken (tasks) tab — list the circle's tasks with their lifecycle chips + the

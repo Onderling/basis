@@ -548,7 +548,7 @@ export const SEAMS = Object.freeze([
   // A TASK ON A LIST TAKES SUBTASKS: an add under a task is its subtask, made by the tasks app's own addSubtask op. The box
   // mounts no lists table of its own: the agent's default table (realAgent.js) composes the same seam.
   { id: 'lists-subtask-through-tasks', pattern: /subtaskThroughTasks\(/, shells: ['web', 'mobile'], why: 'without it the "+ add" on a task in the Lists view is refused on that shell, the subtask never made' },
-  { id: 'lists-viewer-decides-add-under-a-task', pattern: /listsViewer\(/, shells: ['web', 'mobile'], why: 'without it a task row in the Lists view offers "+ add" to nobody (or to a person the subtask op then refuses)' },
+  { id: 'lists-viewer-decides-add-under-a-task', pattern: /createListsViewer\(/, shells: ['web', 'mobile'], why: 'without it a task row in the Lists view offers "+ add" to nobody (or to a person the subtask op then refuses)' },
   // …AND THE LISTS TAB ASKS IT: each entry row asks the line by `listNodeItem(node, circleId)` (the entry's store id in its
   // circle). Without it an entry added offline said nothing on the lists tab while it waited on the device.
   { id: 'lists-tab-item-line', pattern: /listNodeItem\(/, shells: ['web', 'mobile'], why: 'a list entry added offline said nothing on the lists tab while it waited on the device' },

@@ -700,23 +700,43 @@ export function hasOpenSubmission(task) {
   return lastSubmit > lastVerdict;
 }
 
+/** Who MADE a task: its `master` named outright, else who added it (`addedBy`), else who wrote it (`createdBy`, a task
+ * made on a list names only that). The task's maker may add subtasks under it. */
+export function taskMakerOf(task) {
+  return task?.master ?? task?.addedBy ?? task?.createdBy ?? null;
+}
+
+/**
+ * WHO MAY SPAWN A SUBTASK UNDER `parent`, and how: the ONE authority rule. `'committed'` for an admin/coordinator, the
+ * task's maker (`taskMakerOf`) or its CONFIRMED claimant; `'provisional'` for a claimant not confirmed yet (a subtask
+ * that waits on the claim, §2.5); null for anyone else, and for nobody known. The write gate (`canSpawnSubtask`, the
+ * role policy) is this rule's committed answer; `subtaskSpawnRefusal` is it plus the parent's own state.
+ *
+ * @param {{ parent: object, actor: string|null|undefined, isAdminish?: boolean }} a
+ * @returns {'committed' | 'provisional' | null}
+ */
+export function subtaskSpawnTier({ parent, actor, isAdminish = false } = {}) {
+  const who = typeof actor === 'string' && actor ? actor : null;
+  if (isAdminish === true) return 'committed';
+  if (who === null) return null;
+  if (taskMakerOf(parent) === who || isConfirmedClaimant(parent, who)) return 'committed';
+  if (isAssignee(parent, who)) return 'provisional';
+  return null;
+}
+
 /**
  * WHO MAY ADD A SUBTASK UNDER `parent`, asked once: the tasks app's `addSubtask` refuses by it, and a screen offers
- * "+ add" under a task only where it answers null. The parent's assignee, its master (`master ?? addedBy`) or an
- * admin/coordinator may; a done parent takes none; a submitted one takes one only from its assignee (the others
- * propose, `proposeSubtask`). Nobody known (`actor` empty) is nobody allowed. The verb's own capability gate
- * (`canSpawnSubtask`, a confirmed claim) still binds at the write; this is the op's answer, which a screen can ask
- * before the tap.
+ * "+ add" under a task only where it answers null. Its authority is `subtaskSpawnTier` (a committed or a provisional
+ * spawn both take the add); a done parent takes none; a submitted one takes one only from its assignee (the others
+ * propose, `proposeSubtask`).
  *
  * @param {{ parent: object, actor: string|null|undefined, isAdminish?: boolean }} a
  * @returns {null | 'parent-complete' | 'not-allowed' | 'parent-submitted'}
  */
 export function subtaskSpawnRefusal({ parent, actor, isAdminish = false } = {}) {
   if (parent?.completedAt) return 'parent-complete';
-  const who = typeof actor === 'string' && actor ? actor : null;
-  const allowed = isAdminish === true || (who !== null && (parent?.assignee === who || (parent?.master ?? parent?.addedBy) === who));
-  if (!allowed) return 'not-allowed';
-  if (hasOpenSubmission(parent) && parent?.assignee !== who) return 'parent-submitted';
+  if (subtaskSpawnTier({ parent, actor, isAdminish }) === null) return 'not-allowed';
+  if (hasOpenSubmission(parent) && !isAssignee(parent, actor)) return 'parent-submitted';
   return null;
 }
 
@@ -737,7 +757,7 @@ export async function spawnSubtask(store, parentId, args = {}, ctx = {}) {
   try {
     gate(ctx.rolePolicy, 'canSpawnSubtask', actor, parent);
   } catch (denied) {
-    if (isAssignee(parent, actor) && !isConfirmedClaimant(parent, actor)) {
+    if (subtaskSpawnTier({ parent, actor }) === 'provisional') {   // a claimant not confirmed yet (the one rule's answer)
       provisional = true;
     } else {
       throw denied;

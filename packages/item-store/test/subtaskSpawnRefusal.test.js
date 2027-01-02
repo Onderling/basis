@@ -4,7 +4,7 @@
  * refuses the person who tapped it is exactly what a screen must not offer.
  */
 import { describe, it, expect } from 'vitest';
-import { subtaskSpawnRefusal, hasOpenSubmission } from '../src/index.js';
+import { subtaskSpawnRefusal, subtaskSpawnTier, hasOpenSubmission } from '../src/index.js';
 
 const parent = (over = {}) => ({ id: 't1', type: 'task', text: 'Schuur', master: 'anne', ...over });
 
@@ -33,4 +33,25 @@ describe('subtaskSpawnRefusal', () => {
     expect(subtaskSpawnRefusal({ parent: submitted, actor: 'bob' })).toBe(null);
     expect(hasOpenSubmission(parent({ reviewLog: [{ decision: 'submit' }, { decision: 'reject' }] }))).toBe(false);
   });
+
+  it('the task\'s MAKER may: a task made on a list names only who made it (createdBy), and that is its master', () => {
+    const listMade = parent({ master: undefined, createdBy: 'eva' });
+    expect(subtaskSpawnRefusal({ parent: listMade, actor: 'eva' })).toBe(null);
+    expect(subtaskSpawnTier({ parent: listMade, actor: 'eva' })).toBe('committed');
+    // a master named outright wins over who wrote the row
+    expect(subtaskSpawnRefusal({ parent: parent({ master: 'anne', createdBy: 'eva' }), actor: 'eva' })).toBe('not-allowed');
+  });
 });
+
+describe('subtaskSpawnTier: committed or provisional, the same rule the write gate asks', () => {
+  it('a confirmed claimant spawns committed; a claimant not confirmed yet spawns provisional; anyone else none', () => {
+    expect(subtaskSpawnTier({ parent: parent({ assignee: 'bob', confirmedAssignee: 'bob' }), actor: 'bob' })).toBe('committed');
+    expect(subtaskSpawnTier({ parent: parent({ assignee: 'bob' }), actor: 'bob' })).toBe('provisional');
+    expect(subtaskSpawnTier({ parent: parent({ assignees: ['bob', 'cas'], assignee: 'bob' }), actor: 'cas' })).toBe('provisional');
+    expect(subtaskSpawnTier({ parent: parent(), actor: 'anne' })).toBe('committed');
+    expect(subtaskSpawnTier({ parent: parent(), actor: 'zed', isAdminish: true })).toBe('committed');
+    expect(subtaskSpawnTier({ parent: parent(), actor: 'zed' })).toBe(null);
+    expect(subtaskSpawnTier({ parent: parent(), actor: null })).toBe(null);
+  });
+});
+

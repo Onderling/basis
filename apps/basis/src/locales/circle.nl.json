@@ -945,18 +945,6 @@
       "doc": "SP-13.3."
     },
     "tasks": {
-    "subtask_not_allowed": {
-      "text": "Alleen wie deze taak heeft, wie hem maakte of een beheerder kan er een subtaak onder zetten.",
-      "doc": "The refusal of an add under a task (addSubtask) for a person who is not its holder, its maker (master) or a circle admin/coordinator. Said by every door in the person's language."
-    },
-    "subtask_parent_done": {
-      "text": "Deze taak is klaar: er kan geen subtaak meer onder.",
-      "doc": "The refusal of an add under a task (addSubtask) whose task is already done."
-    },
-    "subtask_needs_proposal": {
-      "text": "Deze taak is ingeleverd: stel de subtaak voor aan wie hem heeft.",
-      "doc": "The refusal of an add under a task (addSubtask) that is handed in and waits on a verdict: anyone but its holder proposes the subtask instead (proposeSubtask)."
-    },
       "text": "Taken",
       "doc": "SP-13.3."
     },
@@ -11989,6 +11977,18 @@
     }
   },
   "tasks": {
+    "subtask_not_allowed": {
+      "text": "Alleen wie deze taak heeft, wie hem maakte of een beheerder kan er een subtaak onder zetten.",
+      "doc": "The refusal of an add under a task (addSubtask) for a person who is not its holder, its maker (master) or a circle admin/coordinator. Said by every door in the person's language."
+    },
+    "subtask_parent_done": {
+      "text": "Deze taak is klaar: er kan geen subtaak meer onder.",
+      "doc": "The refusal of an add under a task (addSubtask) whose task is already done."
+    },
+    "subtask_needs_proposal": {
+      "text": "Deze taak is ingeleverd: stel de subtaak voor aan wie hem heeft.",
+      "doc": "The refusal of an add under a task (addSubtask) that is handed in and waits on a verdict: anyone but its holder proposes the subtask instead (proposeSubtask)."
+    },
     "no_such_task": {
       "text": "Geen klus \"{{item}}\" hier.",
       "doc": "A household bot's reply when a person names a chore or entry that is not there."

@@ -13,7 +13,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
 import { createRegistry, registerCanonicalTypes } from '@onderling/item-types';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
-import { makeListsOps, submitListAdd, listsViewer } from '../src/v2/listsOps.js';
+import { makeListsOps, submitListAdd, listsViewer, createListsViewer } from '../src/v2/listsOps.js';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
 import { ensureHouseholdLists } from '../src/v2/householdTemplate.js';
 import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
@@ -113,6 +113,30 @@ describe('who is looking at the Lists view: the one viewer both shells ask', () 
   it('a viewer that cannot be told is nobody (no "+ add" under a task), never a guess', async () => {
     expect(await listsViewer(C, { callSkill: async () => { throw new Error('down'); } })).toEqual({ id: null, isAdmin: null });
     expect(await listsViewer(C, {})).toEqual({ id: null, isAdmin: null });
+  });
+});
+
+describe('the viewer a lists view keeps, per circle', () => {
+  it('is kept once known, asked again while the roster has not answered, and never carried to another circle', async () => {
+    let rosterUp = false;
+    let asks = 0;
+    const callSkill = async (app, op, args) => {
+      if (op === 'listGroupMembers') {
+        asks += 1;
+        if (!rosterUp) throw new Error('no roster yet');
+        return { members: [{ webid: 'me-in-a', role: 'admin' }, { webid: 'me-in-b', role: 'member' }].filter((m) => m.webid.endsWith(args.groupId)) };
+      }
+      return null;
+    };
+    const selfIn = (cid) => `me-in-${cid}`;
+    const viewers = createListsViewer({ callSkill, selfIn });
+    expect(await viewers.now('a')).toEqual({ id: 'me-in-a', isAdmin: null });
+    rosterUp = true;
+    expect(await viewers.now('a')).toEqual({ id: 'me-in-a', isAdmin: true });
+    const before = asks;
+    expect(await viewers.now('a')).toEqual({ id: 'me-in-a', isAdmin: true });
+    expect(asks, 'a known viewer is asked again').toBe(before);
+    expect(await viewers.now('b'), 'circle a\'s viewer was carried to circle b').toEqual({ id: 'me-in-b', isAdmin: false });
   });
 });
 

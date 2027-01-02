@@ -14,7 +14,7 @@ import { roleRank, ROLES } from '@onderling/core';
 // `assignee` is just the mirror of `assignees[0]`). `isAssignee` is membership over
 // that set with a legacy fallback, so single-owner gating is byte-identical to the
 // old `item.assignee === actor` while a co-owner (not the mirror) is now allowed.
-import { isAssignee } from '@onderling/item-store';
+import { isAssignee, subtaskSpawnTier } from '@onderling/item-store';
 import { INBOX_KIND, isInboxItem } from '@onderling/item-types';
 
 /**
@@ -260,20 +260,18 @@ export function buildStandardRolePolicy(roles, opts = {}) {
     },
 
     /**
-     * Spawn a sub-task UNDER a parent (the canonical `spawnSubtask` verb's gate). The parent's assignee OR
-     * master (`master ?? addedBy`) OR a coordinator/admin may spawn — the item-relative + role authority the
-     * sub-task flow needs, expressed as a capability (this replaces the inline `circle.roles[from]` check
-     * `apps/tasks-v0/src/skills/subtasks.js` hand-rolled). `item` here is the PARENT.
+     * Spawn a COMMITTED sub-task UNDER a parent (the canonical `spawnSubtask` verb's gate): a member, by the one rule
+     * `subtaskSpawnTier`, the same the `addSubtask` op refuses by and a screen asks before it offers "+ add".
+     * `item` here is the PARENT.
      */
     canSpawnSubtask: (actor, item) => {
       const r = get(actor);
       if (r === undefined || r === 'observer') return false;
-      if (isCoordinatorOrAbove(r)) return true;                       // admin / coordinator always
-      if ((item?.master ?? item?.addedBy) === actor) return true;     // the parent's master
-      // Only the CONFIRMED claimant may decompose — a PENDING (unconfirmed) claim does NOT unlock the
-      // subtree, so a task "nobody really won" cannot accrue committed subtasks. This is the single-writer-
-      // per-node guarantee that lets the tree survive decentralization (the decentralized-tree fix).
-      return item?.confirmedAssignee === actor;
+      // THE ONE RULE (`subtaskSpawnTier`, item-store), its committed answer: an admin/coordinator, the parent's maker
+      // (`master ?? addedBy ?? createdBy`) or its CONFIRMED claimant. A PENDING claim does not unlock a committed
+      // subtree, so a task "nobody really won" cannot accrue committed subtasks (the single-writer-per-node guarantee
+      // that lets the tree survive decentralization); the verb gives that claimant a provisional one instead.
+      return subtaskSpawnTier({ parent: item, actor, isAdminish: isCoordinatorOrAbove(r) }) === 'committed';
     },
 
     /**

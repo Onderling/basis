@@ -89,7 +89,7 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
     if (typeof peekStoreFor === 'function') { try { return peekStoreFor(circleId) ?? null; } catch { return null; } }
     try { return s(circleId); } catch { return null; }
   };
-  const CONTAINER_TYPES = ['list', 'board'];
+  const CONTAINER_TYPES = ['list', 'board'];   // heterogeneous containers rendered by the panel (no row-actions)
   // The accepted-child ops that are another app's own verb, with rules of their own: the child is made by that op,
   // never by this service (see `addItem`). Today one: a task's subtask.
   const OWN_VERB_OPS = new Set(['addSubtask']);
@@ -98,7 +98,7 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
   const MAY_ADD = {
     addSubtask: (parent, viewer) => subtaskSpawnRefusal({ parent, actor: viewer?.id ?? null, isAdminish: viewer?.isAdmin === true }) === null,
   };
-  const mayAdd = (kind, item, viewer) => (typeof MAY_ADD[kind.op] === 'function' ? MAY_ADD[kind.op](item, viewer) : true);   // heterogeneous containers rendered by the panel (no row-actions)
+  const mayAdd = (kind, item, viewer) => (typeof MAY_ADD[kind.op] === 'function' ? MAY_ADD[kind.op](item, viewer) : true);
 
   // The accepts policy: the lists declaration + the tasks-in-lists declaration (a list/list-item ALSO accepts
   // a `task` child — the nesting made real) + any injected extras (other apps extending what a list holds).

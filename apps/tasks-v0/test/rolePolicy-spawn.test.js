@@ -43,4 +43,24 @@ describe('canSpawnSubtask — item-relative (assignee/master) + role', () => {
     expect(policy.canSpawnSubtask(OBS, parent)).toBe(false);
     expect(policy.canSpawnSubtask('webid:nobody', parent)).toBe(false);
   });
+
+  it('the task\'s maker may spawn: a task made on a list names only who made it (createdBy)', () => {
+    expect(policy.canSpawnSubtask(OTHER, { id: 'p', type: 'task', createdBy: OTHER })).toBe(true);
+  });
+
+  it('is the ONE rule: it answers what subtaskSpawnTier calls a committed spawn, for every case', async () => {
+    const { subtaskSpawnTier } = await import('@onderling/item-store');
+    const cases = [
+      [ASSIGNEE, parent], [OTHER, parent], [ADMIN, parent], [COORD, parent],
+      [OTHER, { id: 'p', type: 'task', createdBy: OTHER }],
+      [ASSIGNEE, { id: 'p', type: 'task', assignees: [ASSIGNEE], assignee: ASSIGNEE, master: OTHER }],   // claimed, not confirmed
+      [ASSIGNEE, { id: 'p', type: 'task', assignees: [ASSIGNEE], confirmedAssignee: ASSIGNEE, master: OTHER }],
+    ];
+    const role = { [ADMIN]: 'admin', [COORD]: 'coordinator' };
+    for (const [actor, item] of cases) {
+      const committed = subtaskSpawnTier({ parent: item, actor, isAdminish: !!role[actor] }) === 'committed';
+      expect(policy.canSpawnSubtask(actor, item), `${actor} on ${JSON.stringify(item)}`).toBe(committed);
+    }
+  });
 });
+

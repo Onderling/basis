@@ -21,8 +21,8 @@ import { LOCAL_ME } from './rowAuthor.js';
 import { circleRequired } from './householdBucketGone.js';   // the one answer to an act that names no circle
 import { circleWriteTarget } from './circleActGate.js';   // which circle an op writes into, read from its declaration
 import { listsManifest } from '../../../lists/manifest.js';
-import { WRITE_REFUSED } from './circleWriteOpen.js';
-import { viewerAdminState } from './opAvailability.js';   // the viewer's admin state in a circle, by its roster   // a write into a circle left or removed from: its code and words
+import { WRITE_REFUSED } from './circleWriteOpen.js';   // a write into a circle left or removed from: its code and words
+import { viewerAdminState } from './opAvailability.js';   // the viewer's admin state in a circle, by its roster
 
 /**
  * @param {object} a
@@ -659,6 +659,28 @@ export async function listsViewer(circleId, { callSkill, self = null } = {}) {
   }
   if (!id) return { id: null, isAdmin: null };
   return { id, isAdmin: await viewerAdminState(circleId, { callSkill, self: id }) };
+}
+
+/**
+ * The viewer a lists view KEEPS, per circle (both shells' lists views hold one): `now(circleId)` answers `listsViewer`
+ * for that circle, kept once it is known (an id and an admin state) and asked again while the roster has not answered.
+ * Keyed by the circle, so a view that stays open while the person moves on never carries one circle's answer (a
+ * persona, an admin) into another.
+ * @param {{ callSkill?: Function, selfIn?: (circleId: string) => string|null }} a
+ */
+export function createListsViewer({ callSkill, selfIn = null } = {}) {
+  const known = new Map();   // circleId → a viewer fully known
+  return {
+    async now(circleId) {
+      const held = known.get(circleId);
+      if (held) return held;
+      let self = null;
+      try { self = typeof selfIn === 'function' ? selfIn(circleId) : null; } catch { self = null; }
+      const viewer = await listsViewer(circleId, { callSkill, self });
+      if (viewer.id && viewer.isAdmin !== null) known.set(circleId, viewer);
+      return viewer;
+    },
+  };
 }
 
 export default makeListsOps;

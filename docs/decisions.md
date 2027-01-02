@@ -5201,8 +5201,8 @@ address takes no new address on an old-version word:* closes the plant after the
 
 **Limits, named:** until the rotation itself folds at a member, the person's other honest devices are off that member's row
 too, as right after any re-key. After it, a kept device whose address only the lane gave the row, with a word of the old
-version, is off it until that device says its address again with the new key (it does at its next start); the rotation
-vouches only the address of the device that rotated. A ceremony whose rotation was not said in a circle names no version there, so that circle
+version, is off until it says its address again with the new key: at its next start or reconnect, or when it next speaks
+to that member. This applies only to a device on its own address; the persona's shared address is vouched by the rotation. A ceremony whose rotation was not said in a circle names no version there, so that circle
 keeps the old window until the rotation is said. A member who has heard nothing of the removal is helped by no rule.
 
 **Limits for a person:** changed, Remove a lost device

@@ -25,7 +25,7 @@
  * @returns {boolean} whether anything was mounted
  */
 import { listsManifest } from '../../../lists/manifest.js';
-import { makeListsOps } from '../../../basis/src/v2/listsOps.js';
+import { makeListsOps, subtaskThroughTasks } from '../../../basis/src/v2/listsOps.js';
 import { openCircleForWrite } from '../../../basis/src/v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { rowAuthorFor } from '../../../basis/src/v2/rowAuthor.js';
 import { buildMobileLocalBuiltins } from './hostOps.js';
@@ -44,6 +44,8 @@ export function mountPhoneAppOps({ agent, catalogue, callSkill, t, eventLog, pod
       activeCircle,
       // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the web's twin in circleApp)
       localActor: rowAuthorFor({ circleSelf: (circleId) => agent.circleSelf?.(circleId) ?? null }),
+      // an add under a task is its subtask: the tasks app's own spawn op, through the agent's waist (the web's twin)
+      addSubtask: subtaskThroughTasks((app, op, args, ctx) => agent.callSkill(app, op, args, ctx)),
     }), listsManifest);
   } catch { /* older composition */ }
   agent.mountAppOps('basis', buildMobileLocalBuiltins({

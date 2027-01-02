@@ -245,6 +245,18 @@ describe('Phase 7 — addSubtask (live, with depth threshold)', () => {
       parentTaskId: parent.id, text: 'Sneaky',
     }, KID);
     expect(r.error).toMatch(/assignee|master|admin/i);
+    // …in words every door can say in the person's language (the act line says `errorKey` through t())
+    expect(r.errorKey).toBe('circle.tasks.subtask_not_allowed');
+    expect(r.code).toBe('not-allowed');
+  });
+
+  it('a done parent refuses with its own worded key', async () => {
+    await freshCircle();
+    const { task: done } = await callSkill(circle.agent, 'addTask', { text: 'Old shed' }, ANNE);
+    const c = await callSkill(circle.agent, 'completeTask', { id: done.id }, ANNE);
+    expect(c?.error, JSON.stringify(c)).toBeUndefined();
+    const r1 = await callSkill(circle.agent, 'addSubtask', { parentTaskId: done.id, text: 'Late' }, ANNE);
+    expect(r1.errorKey, JSON.stringify(r1)).toBe('circle.tasks.subtask_parent_done');
   });
 
   it('rejects an unknown parentTaskId', async () => {

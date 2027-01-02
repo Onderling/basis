@@ -2715,6 +2715,7 @@ export default function CircleLauncherScreen({
         storeFor={(cid) => bundle?.agent?.circleStorePeek?.(cid)}
         onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         callSkill={bundle?.callSkill}
+        selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         onBack={() => setView('detail')}
       />
     );

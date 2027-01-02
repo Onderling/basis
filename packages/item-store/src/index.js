@@ -15,6 +15,7 @@ export {                                                  // PLAN-capabilities-t
   assigneesOf, maxAssigneesOf, isAssigneesFull, isAssignee,        // co-ownership model helpers (J2): assignees[] + the `assignee` mirror
   confirmationModeOf, confirmedClaimOf, isConfirmedClaimant, claimState, isClaimExpired,  // claim-confirmation (subtask decentralized-tree fix) + lease/expiry (§2.8)
   claimConfirmationStatement, verifyClaimConfirmation,   // §2.1 — the signable confirmation statement + its (DI) verify
+  hasOpenSubmission, subtaskSpawnRefusal, subtaskSpawnTier, taskMakerOf,   // who may add a subtask under a task: the one rule the op and the screens ask
 } from './taskLifecycle.js';
 export {                                                  // PLAN-capabilities-tasks-roles step 1 — task CRUD + queries
   addTasks, listOpen, listClosed, getById, update, removeItems,   // CRUD/query surface as functions-over-CircleItemStore

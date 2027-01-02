@@ -13,7 +13,7 @@ import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
-import { submitListAdd } from '../../../../basis/src/v2/listsOps.js';
+import { submitListAdd, createListsViewer } from '../../../../basis/src/v2/listsOps.js';
 import { actStateLine } from '../../../../basis/src/v2/actState.js';
 import { listNodeItem } from '../../../../basis/src/v2/itemDelivery.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
@@ -23,7 +23,7 @@ import ThemedTextInput from './ThemedTextInput.js';   // every text input's colo
 const typeLabel = (type) => t(`circle.container.type.${type}`);
 
 // `embedded`: painted inside the circle's Lists tab — no back row on its index (the tab bar is the way out)
-export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null, onCircleChanged = null }) {
+export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null, onCircleChanged = null, selfIn = null }) {
   // an entry added here that has not left this device says so (shared: followItemDelivery), asked by the entry's own id
   // (`listNodeItem`); a new function when a line moves, so the tab repaints
   const deliveryOf = useItemDeliveryOf(circleId ?? null);
@@ -63,9 +63,21 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   const reloadContainers = useCallback(async () => {
     if (svcRef.current) { try { setContainers(await svcRef.current.lookContainers(circleId)); } catch { setContainers([]); } }
   }, [circleId]);
+  // who is looking (shared `createListsViewer`, the web's too): a row's "+ add" under a task follows the subtask op's own
+  // rule for them; kept per circle once known (the screen stays mounted when the person moves to another circle)
+  const askRef = useRef({ callSkill, selfIn });   // the host's latest props, read at each ask (not the first render's)
+  askRef.current = { callSkill, selfIn };
+  const viewersRef = useRef(null);
+  if (!viewersRef.current) {
+    viewersRef.current = createListsViewer({
+      callSkill: (...a) => askRef.current.callSkill?.(...a),
+      selfIn: (cid) => (typeof askRef.current.selfIn === 'function' ? askRef.current.selfIn(cid) : null),
+    });
+  }
+  const viewerNow = useCallback(() => viewersRef.current.now(circleId), [circleId]);
   const reloadTree = useCallback(async (listId) => {
-    if (svcRef.current) { try { setTree(await svcRef.current.lookTree(circleId, listId)); } catch { setTree(null); } }
-  }, [circleId]);
+    if (svcRef.current) { try { setTree(await svcRef.current.lookTree(circleId, listId, { viewer: await viewerNow() })); } catch { setTree(null); } }
+  }, [circleId, viewerNow]);
 
   useEffect(() => { if (ready) reloadContainers(); }, [ready, reloadContainers]);
   // A list or entry a member made LANDS here without leaving the tab (the agent's change feed; web follows the same one

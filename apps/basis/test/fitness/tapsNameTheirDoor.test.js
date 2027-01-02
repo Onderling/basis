@@ -44,6 +44,11 @@ const NOT_A_PERSONS_ACT = {
   'apps/basis/src/v2/pairPastTwo.js': {
     'pinboard.leaveGroup': 1,   // a held pair circle whose roster grows past two is left by the device ("keep a pair a pair")
   },
+  'apps/basis/src/v2/listsOps.js': {
+    // `subtaskThroughTasks`: an add under a task carried on to the subtask op; the person's door rides in the ctx the
+    // lists' own add was called with (a tap, a phrase), passed on whole, so the circle is asked at that door again
+    'tasks.addSubtask': 1,
+  },
   'apps/basis/src/v2/householdTemplate.js': {
     'lists.createList': 1,   // the bot's first start making its template's lists: the device's own act
   },

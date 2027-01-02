@@ -5486,6 +5486,14 @@
       "text": "Afgevinkt.",
       "doc": "The composable lists feature, spoken from the waist."
     },
+    "subtask_provisional": {
+      "text": "'{{text}}' wacht tot je claim op '{{name}}' bevestigd is: dan staat hij eronder.",
+      "doc": "The answer to an add under a task in the Lists view by a claimant whose claim is not confirmed yet: the subtask is made provisionally and shows under the task once the claim is confirmed (dropped if the claim loses)."
+    },
+    "subtask_held": {
+      "text": "'{{text}}' wacht op een beheerder: een subtaak zo diep onder '{{name}}' vraagt om hun ja.",
+      "doc": "The answer to an add under a task in the Lists view when the subtask would be deeper than the circle's approval depth: the tasks app filed a request, the subtask waits for an admin's or coordinator's yes."
+    },
     "not_accepted": {
       "text": "Die lijst neemt dat soort dingen niet aan.",
       "doc": "Refusal when a container's accepts policy has no place for the requested kind of child."
@@ -11973,6 +11981,18 @@
     }
   },
   "tasks": {
+    "subtask_not_allowed": {
+      "text": "Alleen wie deze taak heeft, wie hem maakte of een beheerder kan er een subtaak onder zetten.",
+      "doc": "The refusal of an add under a task (addSubtask) for a person who is not its holder, its maker (master) or a circle admin/coordinator. Said by every door in the person's language."
+    },
+    "subtask_parent_done": {
+      "text": "Deze taak is klaar: er kan geen subtaak meer onder.",
+      "doc": "The refusal of an add under a task (addSubtask) whose task is already done."
+    },
+    "subtask_needs_proposal": {
+      "text": "Deze taak is ingeleverd: stel de subtaak voor aan wie hem heeft.",
+      "doc": "The refusal of an add under a task (addSubtask) that is handed in and waits on a verdict: anyone but its holder proposes the subtask instead (proposeSubtask)."
+    },
     "no_such_task": {
       "text": "Geen klus \"{{item}}\" hier.",
       "doc": "A household bot's reply when a person names a chore or entry that is not there."

@@ -2307,6 +2307,65 @@ to yank — when it names a member of a multi-owner set, only that one is remove
 single-owner set — the whole set clears (→ `computeStatus` returns `open`),
 EXACTLY today's single-owner revoke (parity preserved).
 
+### `hasOpenSubmission`
+
+**Kind:** function · **Import:** `hasOpenSubmission` from `'@onderling/item-store'`
+
+```js
+hasOpenSubmission(task)
+```
+
+Whether a task waits on a verdict: its last `submit` came after its last approve or reject.
+
+### `taskMakerOf`
+
+**Kind:** function · **Import:** `taskMakerOf` from `'@onderling/item-store'`
+
+```js
+taskMakerOf(task)
+```
+
+Who MADE a task: its `master` named outright, else who added it (`addedBy`), else who wrote it (`createdBy`, a task
+made on a list names only that). The task's maker may add subtasks under it.
+
+### `subtaskSpawnTier`
+
+**Kind:** function · **Import:** `subtaskSpawnTier` from `'@onderling/item-store'`
+
+```js
+subtaskSpawnTier({ parent, actor, isAdminish = false } = {})
+```
+
+WHO MAY SPAWN A SUBTASK UNDER `parent`, and how: the ONE authority rule. `'committed'` for an admin/coordinator, the
+task's maker (`taskMakerOf`) or its CONFIRMED claimant; `'provisional'` for a claimant not confirmed yet (a subtask
+that waits on the claim, and is dropped if the claim loses); null for anyone else, and for nobody known. The write gate (`canSpawnSubtask`, the
+role policy) is this rule's committed answer; `subtaskSpawnRefusal` is it plus the parent's own state.
+
+**Parameters**
+
+- `a` `{ parent: object, actor: string|null|undefined, isAdminish?: boolean }`
+
+**Returns:** `'committed' | 'provisional' | null`
+
+### `subtaskSpawnRefusal`
+
+**Kind:** function · **Import:** `subtaskSpawnRefusal` from `'@onderling/item-store'`
+
+```js
+subtaskSpawnRefusal({ parent, actor, isAdminish = false } = {})
+```
+
+WHO MAY ADD A SUBTASK UNDER `parent`, asked once: the tasks app's `addSubtask` refuses by it, and a screen offers
+"+ add" under a task only where it answers null. Its authority is `subtaskSpawnTier` (a committed or a provisional
+spawn both take the add); a done parent takes none; a submitted one takes one only from its assignee (the others
+propose, `proposeSubtask`).
+
+**Parameters**
+
+- `a` `{ parent: object, actor: string|null|undefined, isAdminish?: boolean }`
+
+**Returns:** `null | 'parent-complete' | 'not-allowed' | 'parent-submitted'`
+
 ## `src/ulid.js`
 
 ### `ulid`

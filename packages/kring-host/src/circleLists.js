@@ -11,7 +11,7 @@
  */
 import {
   createCircleStores, memoryDataSource, addChildTo, projectContainer,
-  buildAcceptsPolicy, resolveAddInContainer,
+  buildAcceptsPolicy, resolveAddInContainer, subtaskSpawnRefusal,
 } from '@onderling/item-store';
 import { createRegistry, registerCanonicalTypes } from '@onderling/item-types';
 import { TASKS_ACCEPTS_MANIFEST } from './tasksInLists.js';
@@ -90,6 +90,15 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
     try { return s(circleId); } catch { return null; }
   };
   const CONTAINER_TYPES = ['list', 'board'];   // heterogeneous containers rendered by the panel (no row-actions)
+  // The accepted-child ops that are another app's own verb, with rules of their own: the child is made by that op,
+  // never by this service (see `addItem`). Today one: a task's subtask.
+  const OWN_VERB_OPS = new Set(['addSubtask']);
+  // …and whether the viewer may add such a kind under THIS item, by that op's own rule (the one the op refuses by), so a
+  // row never offers a "+ add" that refuses the person who taps it. A viewer not known yet may not (`{ id, isAdmin }`).
+  const MAY_ADD = {
+    addSubtask: (parent, viewer) => subtaskSpawnRefusal({ parent, actor: viewer?.id ?? null, isAdminish: viewer?.isAdmin === true }) === null,
+  };
+  const mayAdd = (kind, item, viewer) => (typeof MAY_ADD[kind.op] === 'function' ? MAY_ADD[kind.op](item, viewer) : true);
 
   // The accepts policy: the lists declaration + the tasks-in-lists declaration (a list/list-item ALSO accepts
   // a `task` child — the nesting made real) + any injected extras (other apps extending what a list holds).
@@ -100,8 +109,8 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
   ]);
 
   // Render shape per type — a node can-add iff its type accepts ≥1 child type (policy-driven, not hardcoded).
-  const renderFor = (item) => {
-    const canAdd = policy.acceptsFor(item.type).length > 0;
+  const renderFor = (item, viewer) => {
+    const canAdd = policy.acceptsFor(item.type).some((k) => mayAdd(k, item, viewer));
     if (CONTAINER_TYPES.includes(item.type)) return { label: item.text, canAdd };   // list/board = container, no row-actions
     const done = item.completedAt != null;
     return {
@@ -144,7 +153,9 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
     /**
      * Add a child to a container — the child TYPE is resolved from the container type's `accepts` (not fixed).
      * `opts.hint` names a specific accepted child type (e.g. a UI picker for an ambiguous container). Returns
-     * the created child, or null when the container isn't found / accepts nothing / the type is ambiguous.
+     * the created child, or null when the container isn't found / accepts nothing / the type is ambiguous, or
+     * `{ through: { op, type, text } }` when the kind is made by another app's own verb (a task's subtask): nothing is
+     * written, the caller dispatches that op.
      */
     async addItem(circleId, containerId, text, by, { hint, ref, quantity } = {}) {
       const store = s(circleId);
@@ -155,6 +166,9 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
       if (r.ambiguous) return { ambiguous: r.ambiguous };  // ≥2 accepted types, no default → the shell shows a type
                                                            // picker, then re-calls addItem(…, { hint: <chosen type> })
       const childText = (r.body && r.body.trim()) ? r.body.trim() : text;
+      // A kind its own app's verb makes (a task's subtask: the tasks app's `addSubtask`, which holds who may and how
+      // deep) is never written here as a plain contained child: the answer names that op, and the caller dispatches it.
+      if (OWN_VERB_OPS.has(r.op)) return { through: { op: r.op, type: r.type, text: childText } };
       // a THING the entry stands for rides as a plain reference in its own embeds (never read here); how many beside the words
       const thing = ref && typeof ref.type === 'string' && typeof ref.ref === 'string' ? { embeds: [{ type: ref.type, ref: ref.ref, rel: 'refers' }] } : {};
       const many = Number.isInteger(quantity) && quantity > 1 ? { quantity } : {};
@@ -172,7 +186,8 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
       const all = await s(circleId).list();
       return all.filter((i) => CONTAINER_TYPES.includes(i.type));
     },
-    tree:      (circleId, listId) => projectContainer(s(circleId), listId, { renderFor }),
+    /** A container's tree; `opts.viewer` (`{ id, isAdmin }`, the one `listsViewer` answers) decides a row's "+ add". */
+    tree:      (circleId, listId, { viewer } = {}) => projectContainer(s(circleId), listId, { renderFor: (item) => renderFor(item, viewer) }),
     /**
      * A SCREEN'S READS: the containers and one container's tree, through the look (`peekStore`), never building a store.
      * Before the circle opens they show nothing (no containers, no tree); the screen follows its circle, and the agent
@@ -183,9 +198,9 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
       if (!store) return [];
       return (await store.list()).filter((i) => CONTAINER_TYPES.includes(i.type));
     },
-    async lookTree(circleId, listId) {
+    async lookTree(circleId, listId, { viewer } = {}) {
       const store = peek(circleId);
-      return store ? projectContainer(store, listId, { renderFor }) : null;
+      return store ? projectContainer(store, listId, { renderFor: (item) => renderFor(item, viewer) }) : null;
     },
     /** The accepted child kinds for a container type, and whether the choice is AMBIGUOUS (≥2, no default). */
     addKinds(containerType) {

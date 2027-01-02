@@ -489,16 +489,18 @@ export function createCircleSenderAuthorization({
       return entry?.keys.has(key) === true;
     },
     /**
-     * Is this key the canonical key of a member whose row names an address they retired (counted as above), in that
-     * circle's last read? The doors that take a circle's traffic at an address that is no circle's (a broadcast to the
-     * person key: the recipe and media doors, through the agent's member check) refuse what this door refuses.
+     * Does this door refuse this key in that circle as a retirement's: an address its member retired (counted as above),
+     * or the canonical key of a member whose row names one, in that circle's last read? The doors that take a circle's
+     * traffic at an address that is no circle's (a broadcast to the person key: the recipe and media doors, through the
+     * agent's member check) refuse what this door refuses: the roster lookup there maps a retired address back to its
+     * person, so it would name the member's row.
      */
     refusesAsRetiringRow(circleId, key) {
       if (typeof key !== 'string' || !key) return false;
       let own = [];
       try { own = ownKeysLive?.() ?? []; } catch { own = []; }
       if (own.includes(key)) return false;
-      return lostCanonicalOfCircle.get(circleId)?.has(key) === true;
+      return lostCanonicalOfCircle.get(circleId)?.has(key) === true || retiredOfCircle.get(circleId)?.has(key) === true;
     },
     get circleAddressCount()      { return byOwnAddress.size; },
     /** envelopes refused because they were sealed to one of our circle addresses whose roster is not read yet. */

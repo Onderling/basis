@@ -10442,7 +10442,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     readCircleRosterFirst: (circleId) => readCircleRosterFirst(circleId),
     /** A membership change landed: record again who may speak there, never the peer bindings (why: circleLanes `membershipLanded`). */
     rereadCircleSenders: (circleId) => rereadCircleRoster(circleId),
-    ownAddressRetired: (circleId, address) => speakAsHeard.isRetired(circleId, address),   // an ask-back is never answered as it (circleLanes `answerAsFor`)
+    ownAddressRetired: (c, a) => speakAsHeard.isRetired(c, a) || membershipRail?.ownAddressWasRetired?.(c, a) === true,   // this run's, or the lane's after a restart: an ask-back is never answered as it (circleLanes `answerAsFor`)
     mayServeCircle: async (from, circleId) => circleSenders.maySpeakIn(circleId, from) || (await siblingsFor({ circleId })).includes(from),   // circleLanes `serveMembersOnly`
     /** Diagnostics for `/security-status`: how strong this device's membership check actually is. */
     circleSenderAuthorization: () => ({

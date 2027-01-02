@@ -619,10 +619,14 @@ describe('an address its member retired', () => {
     expect(auth.canonicalOnlyMembers).toBe(1);
     expect(auth.refusesAsRetiringRow('circle', 'bram-identity')).toBe(false);
     expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });
+    // …and the doors that ask this door refuse the retired address as well (the roster lookup maps it back to anna)
+    expect(auth.refusesAsRetiringRow('circle', 'anna-left')).toBe(true);
     // her next address folds: it speaks, and her canonical key is refused as any proven member's
     auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [annaMoved, member('bram')] });
     expect(auth.authorizeSender({ senderKey: 'anna-next', ownAddress: OURS_IN_CIRCLE }).allow).toBe(true);
     expect(auth.authorizeSender({ senderKey: 'anna-identity', ownAddress: OURS_IN_CIRCLE })).toEqual({ allow: false, reason: SENDER_REASON.CANONICAL_REFUSED });
+    expect([auth.refusesAsRetiringRow('circle', 'anna-left'), auth.refusesAsRetiringRow('circle', 'anna-next'), auth.refusesAsRetiringRow('circle', 'anna-identity')],
+      'the retired address still, the live one not; a proven member\'s canonical key is left to the roster lookup, as before').toEqual([true, false, false]);
   });
 
   it('a retirement that does not count (an address that was never its author\'s) leaves its author\'s canonical key as before', () => {

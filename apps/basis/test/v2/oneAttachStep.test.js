@@ -57,6 +57,16 @@ describe('a contact takes what a circle takes', () => {
     expect(door.sent).toHaveLength(0);
     expect(attachOutcome(r)).toEqual({ kind: 'refused', say: r.error });
   });
+  it('a picture type the encoder does not take (an SVG) is refused by name, never "file read failed"', async () => {
+    const { encodeImageFile } = await import('../../src/v2/attachmentEncoder.js');
+    const door = contactDoor({ file: { name: 'logo.svg', type: 'image/svg+xml', size: 300, dataB64: 'AAAA' }, encodeImage: encodeImageFile });
+    const r = await door.send();
+    expect(r.ok).toBe(false);
+    expect(r.code).toBe('refused');
+    expect(r.error).toContain('logo.svg');
+    expect(r.error).not.toMatch(/read failed|mime-not-allowed/);
+    expect(door.sent).toHaveLength(0);
+  });
   it('a picture is encoded to the circle\'s file cap, as a circle picture is', async () => {
     const asked = [];
     const door = contactDoor({
@@ -83,6 +93,26 @@ describe('one outcome shape', () => {
     expect(held.kind).toBe('held');
     const cancelled = await circleFileMessage({ openFilePicker: async () => null, mediaGateway: null, t });
     expect(cancelled.kind).toBe('cancelled');
+    expect(cancelled.say).toBeNull();
+    const refused = await circleFileMessage({ file: { name: 'a.zip', type: 'application/zip', size: 3, dataB64: 'AAAA' }, mediaGateway: null, t });
+    expect(refused.kind).toBe('refused');
+    expect(refused.say).toBe(refused.error);
+  });
+
+  it('both shells paint from it: the circle "+ → File" and the contact "+" read kind and say, nothing else', () => {
+    const web = read('../../web/v2/circleApp.js');
+    const phone = read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js');
+    for (const src of [web, phone]) {
+      const at = src.indexOf('const r = await circleFileMessage(');
+      const body = src.slice(at, at + 500);
+      expect(body).toMatch(/if \(r\.kind !== 'sent'\) \{/);
+      expect(body).toMatch(/if \(r\.say\)/);
+      expect(body).not.toMatch(/r\.cancelled|!r\.ok/);
+    }
+    for (const src of [web, read('../../../basis-mobile/src/screens/v2/ContactThreadScreen.js')]) {
+      expect(src).toMatch(/const \{ kind, file, messageId, state, say \} = await settleContactAttach\(/);
+      expect(src).toMatch(/if \(file && \(kind === 'sent' \|\| kind === 'held'\)\)/);
+    }
   });
 });
 

@@ -242,7 +242,7 @@ export function mediaErrorText(err, t, { name = '' } = {}) {
  */
 export async function circleFileMessage(a = {}) {
   const r = await circleFileStep(a);
-  return { ...r, kind: attachOutcome(r).kind };   // the one attach outcome (attachStep.js), as the contact door says it
+  return { ...r, ...attachOutcome(r) };   // the one attach outcome (attachStep.js): what both shells paint from
 }
 
 async function circleFileStep({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {

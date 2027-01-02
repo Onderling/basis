@@ -3897,9 +3897,9 @@ async function showContactThread(id, { draft = '' } = {}) {
     let r = null;
     try { r = await rawCallSkill(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
-    const { file, messageId, state, say } = await settleContactAttach(r, { channel: circleContactChannel, contactId, peerAddr, t });
+    const { kind, file, messageId, state, say } = await settleContactAttach(r, { channel: circleContactChannel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
-    if (file) { if (state) deliveryStateMap.set(messageId, state); thread.messages.push({ origin: 'user', text: '', messageId, file }); rerender(); }
+    if (file && (kind === 'sent' || kind === 'held')) { if (state) deliveryStateMap.set(messageId, state); thread.messages.push({ origin: 'user', text: '', messageId, file }); rerender(); }
     if (say) globalThis.alert?.(say);
   };
   // My own bubbles carry their delivery state off the SAME map the circle bubbles read (receipts land there too);
@@ -8493,8 +8493,9 @@ function showCircle(id, circle, policy) {
       file, mediaGateway: circleMedia.mediaGateway, encodeImage: encodeImageFile,
       localActor: LOCAL_ACTOR, t,
     });
-    if (!r.ok) {
-      if (!r.cancelled) _circleRender?.botBubble(r.error);
+    // painted from the one outcome (attachStep.js): anything but sent says its line, if it has one, and stops
+    if (r.kind !== 'sent') {
+      if (r.say) _circleRender?.botBubble(r.say);
       return;
     }
     const { embed, text } = r;

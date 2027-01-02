@@ -504,6 +504,11 @@ async function sendFile(args, {
       const enc = await encodeImage(file, { maxBytes: ATTACH_RULE.pictureMaxBytes });
       if (enc?.dataB64) sent = { name: file.name, mime: enc.mime ?? sent.mime, size: Math.floor(enc.dataB64.length * 0.75), dataB64: enc.dataB64 };
     } catch (err) {
+      // a picture type the encoder does not take (an SVG) is a type refusal, named, never a read failure
+      if (String(err?.message ?? '').startsWith('attachment-mime-not-allowed')) {
+        const no = attachRefusal(new Error(`file-mime-not-allowed:${file.type}`), { name: file.name ?? '' });
+        return { ok: false, code: 'refused', error: t(no.key, no.vars) };
+      }
       return { ok: false, error: t('sendFile.read_failed', { error: err.message ?? String(err) }) };
     }
   }

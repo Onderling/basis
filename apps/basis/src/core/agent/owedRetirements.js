@@ -37,7 +37,7 @@ export const OWED_RETIREMENTS_KEY = 'rekey-owed';
  * @param {(circleId: string, from: string) => Promise<boolean>} a.introduceAgain  says the present address from one left;
  *   true when a member was reached
  * @param {(circleId: string) => Promise<object|null>} a.ownRowOf  this self's own row
- * @param {(kept: {circleId: string, address: string, reveal: object, upTo: string|null, statement?: object}, o?: {asKept: boolean}) => Promise<boolean>} a.sayRetirement
+ * @param {(kept: {circleId: string, address: string, reveal: object, upTo: string|null, statement?: object}, o?: {asKept: boolean, withEnd?: boolean}) => Promise<boolean>} a.sayRetirement  (`withEnd`: what the old address signed up to its end goes first)
  * @param {(circleId: string) => boolean} [a.caughtUpIn]  this device holds what was signed there before it took over; until then nothing is said
  * @param {(kept: {circleId: string, address: string}) => Promise<boolean>} a.resendRetirement  one that stands on the lane here, sent
  *   once more as it is; true when a member was reached
@@ -85,7 +85,7 @@ export function createOwedRetirements({ vault, epochOf, nextEpochOf = () => null
           catch (err) { console.warn(`[ceremony] the members do not know the present address in ${kept.circleId} yet; the one left stays until they do: ${err?.message ?? err}`); }
           if (!kept.introduced) continue;
         }
-        if (!gone && stands && await mayRetire(kept.circleId) && !said.has(idOf(kept)) && await sayRetirement(kept, { asKept: true })) { said.add(idOf(kept)); ({ gone } = await onRow()); }
+        if (!gone && stands && await mayRetire(kept.circleId) && !said.has(idOf(kept)) && await sayRetirement(kept, { asKept: true, withEnd: true })) { said.add(idOf(kept)); ({ gone } = await onRow()); }
         // it went out before the move and stands: a member that refused that envelope gets the statement once more
         if (gone && kept.early && !said.has(idOf(kept))) { if (!(await resendRetirement(kept))) continue; said.add(idOf(kept)); }
         if (gone && owed[pid]) await change(pid, { root: owed[pid].root, left: owed[pid].left.filter((k) => k !== kept) });

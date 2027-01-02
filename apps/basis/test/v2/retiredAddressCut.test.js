@@ -62,6 +62,17 @@ describe('a retired address binds exactly its own chain up to where it stopped',
     expect(addressBindsOnRow(retired, OLD, 0, { hash: thief.hash, chainOf: chainOf(create, join, personKey, thief) }), 'the end held: the chain decides').toBe(false);
   });
 
+  // why a sender says the end FIRST and then its parents going back (addressRetirement.js `sayEndAgain`): at a member in the
+  // gap an arrival has no position, so each binds only once the one above it is held
+  it('arriving at a member in the gap: the end binds, then its parent; the parent before the end is refused', () => {
+    const held = [create, join];   // the member holds up to the join; the retirement names the person key's statement
+    const intro = { hash: 'h-intro', author: OLD, parentHash: 'h-pk' };
+    const cutAtIntro = { ...retired, retiredAddresses: [{ address: OLD, atSeq: 99, upTo: 'h-intro' }] };
+    expect(addressBindsOnRow(cutAtIntro, OLD, null, { hash: personKey.hash, chainOf: chainOf(...held) }), 'the parent first: cannot say, no position').toBe(false);
+    expect(addressBindsOnRow(cutAtIntro, OLD, null, { hash: intro.hash, chainOf: chainOf(...held) }), 'the end').toBe(true);
+    expect(addressBindsOnRow(cutAtIntro, OLD, null, { hash: personKey.hash, chainOf: chainOf(...held, intro) }), 'then its parent').toBe(true);
+  });
+
   it('walkToCut says which of the three: before, not before, cannot say', () => {
     const all = chainOf(create, join, personKey, thief);
     expect([walkToCut(all, OLD, 'h-pk', 'h-create'), walkToCut(all, OLD, 'h-pk', 'h-thief'), walkToCut(chainOf(personKey), OLD, 'h-pk', 'h-create'), walkToCut(chainOf(), OLD, 'h-pk', 'h-create')])

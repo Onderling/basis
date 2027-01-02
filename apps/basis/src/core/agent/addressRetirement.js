@@ -73,13 +73,13 @@ export function createAddressRetirement({
    *  Needs no root. True when the statement went out. `asKept`: the statement signed at the introduction is said as
    *  it is, before the move or at a later start. After its move the re-key signs one more, anew: this device's first statement at the next address, by which a
    *  restored device sees that a lost one was there too (`ownAddressUsedElsewhere`). */
-  const sayRetirement = async ({ circleId, address, reveal, upTo = null, keyVersion = null, statement = null }, { ban = true, asKept = false } = {}) => {
+  const sayRetirement = async ({ circleId, address, reveal, upTo = null, keyVersion = null, statement = null }, { ban = true, asKept = false, withEnd = false } = {}) => {
     const emit = membershipEmit();
     if (typeof emit !== 'function') return false;
     // the present address once more, ahead of the retirement: a member that folds the retirement first knows no other
     await Promise.resolve(tellPresent.before(circleId, address)).catch(() => false);
-    // …and, for one kept from a cut-off session, what the old address signed up to its end
-    if (asKept) await sayEndAgain(circleId, address, upTo);
+    // …and, for one kept from a cut-off session (`withEnd`, a later start), what the old address signed up to its end
+    if (withEnd) await sayEndAgain(circleId, address, upTo);
     const stmt = await emit({
       kind: 'address-revoke', circleId, subject: address,
       payload: payloadOf({ circleId, reveal, upTo, keyVersion }), actor: circleSelfRef(circleId), ...(asKept && statement ? { statement } : {}),
@@ -107,7 +107,9 @@ export function createAddressRetirement({
   const resend = async (circleId, statement) => reached(await callSkill('pinboard', 'broadcastCircleMembership', { groupId: circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }));
   // THE OLD ADDRESS'S OWN STATEMENTS UP TO ITS END, said once more AHEAD of a kept retirement: a member that folds the
   // retirement without them holds a cut it cannot walk (docs/decisions.md 2027-01-02). A cut-off session can leave more
-  // than the end unsaid, so the chain back from it, as far as this device holds it (bounded), oldest first.
+  // than the end unsaid, so the chain back from it, as far as this device holds it (bounded), THE END FIRST and then its
+  // parents going back: at a member already in the gap an arrival has no position, so only the end binds, then the one
+  // the chain shows below it, and so on; oldest first, each would be refused until the one above it came.
   const sayEndAgain = async (circleId, address, upTo) => {
     if (typeof upTo !== 'string' || !upTo) return;
     const byHash = new Map(storedStatements(circleId).map((s) => [s?.body?.hash, s]));
@@ -115,7 +117,7 @@ export function createAddressRetirement({
     for (let at = upTo; at && chain.length < END_AGAIN_MAX; ) {
       const s = byHash.get(at);
       if (!s || s.body.author !== address) break;
-      chain.unshift(s);
+      chain.push(s);
       at = s.body.parentHash ?? null;
     }
     for (const s of chain) await resend(circleId, s).catch(() => false);

@@ -35,7 +35,10 @@ large one in chunks) is sent once, and it leaves the hold when its send settles.
 happens. **Each address of ours is flushed by itself:** a door
 that refuses one in silence stops that one only, so what is held as another address of ours, or on its own terms (a
 scope with no route, a persona with no socket), keeps no send and no flush waiting
-(`packages/secure-agent/test/holdFlushPerOwnAddress.test.js`). Silence that met one address of ours while the peer
+(`packages/secure-agent/test/holdFlushPerOwnAddress.test.js`). **A slot carries no order:** a send with a `holdKey` (a
+request the next one under the same key replaces, such as a catch-up request at start) keeps no send waiting, waits for
+none, and is flushed beside the messages, also right after a send to that address went
+(`packages/secure-agent/test/slotsCarryNoOrder.test.js`). Silence that met one address of ours while the peer
 gave a sign of life is not counted as a failure of the peer. **What the hold cannot tell:** once a peer's key is known,
 a message said as an address of ours the peer's door refuses goes on the wire, is dropped there unseen, and leaves the
 hold as sent. A hello's answer cannot be counted per address of ours: it is handed to whichever of the person's

@@ -862,7 +862,8 @@ export async function createSecureAgent(opts = {}) {
   //
   //   pendingHold : peerAddr → Map<holdKey, { payload, opts, ts }>
   //   holdKey     : `id:<msgId>` (a message: a repeat is deduped) · `key:<opts.holdKey>` (a slot: the
-  //                 newest send supersedes the held one) · `seq:n` (neither: every send is its own)
+  //                 newest send supersedes the held one; it carries no order, `isSlot`) · `seq:n` (neither: every
+  //                 send is its own)
   //
   // De-dup is at TWO layers: the sender collapses a repeat `msgId` here (so a
   // retry while offline doesn't double-queue), and the RECEIVER drops a repeat
@@ -1162,7 +1163,8 @@ export async function createSecureAgent(opts = {}) {
   const notYetAttemptAt = new Map();
   const notYetAttemptIntervalMs = Number.isFinite(opts.notYetAttemptIntervalMs) ? opts.notYetAttemptIntervalMs : NOT_YET_ATTEMPT_INTERVAL_MS;
   const flushParallelAddresses = Number.isFinite(opts.flushParallelAddresses) ? opts.flushParallelAddresses : FLUSH_PARALLEL_ADDRESSES;
-  /** what is being flushed right now (`flushAs`): peer address → (the address of ours spoken as → that flush's promise). */
+  /** what is being flushed right now (`flushAs`): peer address → (its lane, `laneKey`: the address of ours spoken as, and
+   *  slot or message → that flush's promise). */
   const flushingNow = new Map();
 
   // G12 — identity pubKey → the alias addresses bound to it (`registerPeerAddress`). The hold queue is
@@ -1549,15 +1551,33 @@ export async function createSecureAgent(opts = {}) {
   }
   /** The address of ours a send or a held entry speaks as (null: the default identity). */
   const spokenAs = (o) => (typeof o?.sendAs === 'string' && o.sendAs) || null;
-  /** Is anything held for `addr` that speaks as the same address of ours as `opts`? Order binds per address we speak AS:
+  /** Is this send or held entry a SLOT (`holdKeyFor`: a `holdKey`, a request the next one under the same key replaces,
+   *  such as a catch-up request at start)? A SLOT CARRIES NO ORDER (docs/decisions.md, the 2027-01-01 hold-order entry,
+   *  added 2027-01-02): it keeps no send waiting, waits for none, and is flushed beside the messages, in a lane of its own.
+   *  Why: held catch-up requests went ahead of a person's own message at start, while their order means nothing. */
+  const isSlot = (o) => typeof o?.holdKey === 'string' && o.holdKey !== '';
+  /** The lane a held entry is flushed in, one after another: the address of ours it speaks as, and slot or message. */
+  const laneKey = (as, slot) => `${slot ? 'slot' : 'message'}|${as ?? ''}`;
+  const laneOf = (o) => laneKey(spokenAs(o), isSlot(o));
+  /** Is a MESSAGE held for `addr` that speaks as the same address of ours as `opts`? Order binds per address we speak AS:
    *  a member's door refuses an address of ours it does not know, in silence, so a held message from one address says
-   *  nothing of a send from another, and must not keep it waiting (youngAddressRetry.test.js). */
+   *  nothing of a send from another, and must not keep it waiting (youngAddressRetry.test.js). A held slot keeps nothing
+   *  waiting (`isSlot`). */
   function heldAsSame(addr, opts) {
-    const as = spokenAs(opts);
-    return [...(pendingHold.get(addr)?.values() ?? [])].some((e) => spokenAs(e?.opts) === as);
+    const lane = laneKey(spokenAs(opts), false);
+    return [...(pendingHold.get(addr)?.values() ?? [])].some((e) => laneOf(e?.opts) === lane);
+  }
+  /** A send as `opts`'s address of ours was taken by `addr`: the slots held for it as that address go now, beside, not
+   *  waited for (`isSlot`; an address that answers is the moment a presence signal would have sent them). */
+  function flushSlotsBeside(addr, opts) {
+    const lane = laneKey(spokenAs(opts), true);
+    if (![...(pendingHold.get(addr)?.values() ?? [])].some((e) => laneOf(e?.opts) === lane)) return;
+    Promise.resolve(flushAs(addr, spokenAs(opts), true).run).catch(() => { /* re-held inside */ });
   }
   /**
    * NEVER AHEAD OF WHAT IS HELD for this address, spoken as the same address of ours (sendNeverOvertakesHold.test.js).
+   * Slots are not in this order (`isSlot`, slotsCarryNoOrder.test.js): a held slot is not sent first, and a slot send
+   * waits for nothing held.
    * Before a send makes its own attempt, what is held for the address as the same address of ours goes first, in order,
    * as a presence signal would send it (`flushAs`; a flush of it already under way is the one waited for). Answers that
    * flush's outcome when it stopped because the ADDRESS did not answer what was spoken as this address of ours: the send
@@ -1572,14 +1592,15 @@ export async function createSecureAgent(opts = {}) {
    */
   async function heldStayAhead(addr, opts) {
     if (outboxWait) await outboxWait;
+    if (isSlot(opts)) return null;
     sweepExpiredHolds();
     if (!heldAsSame(addr, opts)) return null;   // one on the wire is still held (`flushAsNow`)
-    const r = await flushAs(addr, spokenAs(opts)).run.catch(() => null);
+    const r = await flushAs(addr, spokenAs(opts), false).run.catch(() => null);
     return r?.unanswered ? r : null;
   }
   /**
    * Flush what is held for `addr`. Each address of ours the held entries speak as is flushed by itself (`flushAs`), side
-   * by side: a member's door that refuses one of them in silence stops that one only, never what another address of
+   * by side, and its slots beside its messages (`isSlot`): a member's door that refuses one of them in silence stops that one only, never what another address of
    * ours holds behind it. One that is already being flushed (a send that sends its held messages first, an earlier
    * flush) is not sent a second time beside it, nor waited for: that flush sends it and what joins it meanwhile, and
    * its attempt is that address's one (flushSideBySide.test.js: a reconnect during a flush costs no second attempt).
@@ -1593,7 +1614,8 @@ export async function createSecureAgent(opts = {}) {
     sweepExpiredHolds();
     const q = pendingHold.get(addr);
     if (!q?.size) return { flushed: 0 };
-    const flushes = [...new Set([...q.values()].map((e) => spokenAs(e.opts)))].map((as) => flushAs(addr, as)).filter((f) => f.started);
+    const lanes = new Map([...q.values()].map((e) => [laneOf(e.opts), e.opts]));
+    const flushes = [...lanes.values()].map((o) => flushAs(addr, spokenAs(o), isSlot(o))).filter((f) => f.started);
     const outcomes = await Promise.all(flushes.map((f) => f.run));
     const flushed = outcomes.reduce((n, r) => n + r.flushed, 0);
     const unanswered = outcomes.filter((r) => r.unanswered);
@@ -1628,19 +1650,21 @@ export async function createSecureAgent(opts = {}) {
     return true;
   }
   /**
-   * The flush of what is held for `addr` as ONE address of ours: the one under way (`started: false`), else a new one.
+   * The flush of what is held for `addr` as ONE address of ours, its slots or its messages (`laneKey`): the one under way
+   * (`started: false`), else a new one.
    * It is listed as under way until the very step in which it finds nothing left or stops (`flushAsNow` takes it off the
    * list itself, `ended`): listed one step longer, a message held in that step was taken for part of a flush that had
    * ended, by the next flush (nothing sent) and by a send (which then went ahead of it).
    */
-  function flushAs(addr, as) {
+  function flushAs(addr, as, slot = false) {
+    const lane = laneKey(as, slot);
     let running = flushingNow.get(addr);
-    if (running?.has(as)) return { run: running.get(as).run, started: false };
+    if (running?.has(lane)) return { run: running.get(lane).run, started: false };
     if (!running) { running = new Map(); flushingNow.set(addr, running); }
     const under = { run: null, alive: false };
-    running.set(as, under);
-    under.run = flushAsNow(addr, as, under, () => {
-      if (running.get(as) === under) running.delete(as);
+    running.set(lane, under);
+    under.run = flushAsNow(addr, as, slot, under, () => {
+      if (running.get(lane) === under) running.delete(lane);
       if (running.size === 0 && flushingNow.get(addr) === running) flushingNow.delete(addr);
     });
     return { run: under.run, started: true };
@@ -1676,13 +1700,14 @@ export async function createSecureAgent(opts = {}) {
     });
     return Promise.race([sending, late]).finally(() => clearTimeout(timer));
   }
-  async function flushAsNow(addr, as, under, ended) {
+  async function flushAsNow(addr, as, slot, under, ended) {
+    const lane = laneKey(as, slot);
     const tried = new Set();
     let flushed = 0;
     let unanswered = false;
     let noEvidence = false;
     let left = [];
-    const next = () => [...(pendingHold.get(addr) ?? [])].find(([, e]) => spokenAs(e.opts) === as && !tried.has(e)) ?? null;
+    const next = () => [...(pendingHold.get(addr) ?? [])].find(([, e]) => laneOf(e.opts) === lane && !tried.has(e)) ?? null;
     try {
       for (let at = next(); at; at = next()) {
         const [key, entry] = at;
@@ -1727,7 +1752,7 @@ export async function createSecureAgent(opts = {}) {
             }, () => { entry.unsettled = null; /* it failed after all: still held, the next flush makes a new attempt */ });
           }
           noEvidence = under.alive === true || err?.putNeverSettled === true;
-          left = [...(pendingHold.get(addr) ?? [])].filter(([, e]) => spokenAs(e.opts) === as && (e === entry || !tried.has(e)));
+          left = [...(pendingHold.get(addr) ?? [])].filter(([, e]) => laneOf(e.opts) === lane && (e === entry || !tried.has(e)));
           break;
         } finally { entry.flying = false; }
       }
@@ -3113,6 +3138,7 @@ export async function createSecureAgent(opts = {}) {
         const result = notDeliveredThrows(await _sendWithHandshakeRetry(addr, payload, opts));
         const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
         clearDeliveryFailures(addr);          // it answered — not a dead address
+        flushSlotsBeside(addr, opts);
         return { held: false, delivered: true, msgId, result };
       } catch (err) {
         if (isApplicationError(err)) throw err;
@@ -3250,7 +3276,11 @@ export async function createSecureAgent(opts = {}) {
     for (const [key, e] of sockets) {
       try {
         const r = await _sendOverRoute(addr, payload, { name: key, transport: e.tx, address: e.at ?? addr }, opts);
-        if (r?.delivered !== false) { routeTaken(opts, e.tx, key); return { held: false, delivered: true, msgId, result: r }; }
+        if (r?.delivered !== false) {
+          routeTaken(opts, e.tx, key);
+          if (wantsHold(opts)) flushSlotsBeside(addr, opts);
+          return { held: false, delivered: true, msgId, result: r };
+        }
         last = { held: false, delivered: false, msgId, reason: r?.reason ?? 'not-delivered', persona: owner };
       } catch (err) {
         if (isApplicationError(err)) throw err;

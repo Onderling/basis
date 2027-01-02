@@ -225,6 +225,9 @@ export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, l
       return { ok: false, error: key ? t(key) : (r?.error ?? t('circle.lists.not_accepted', { name })), ...(key ? { errorKey: key } : {}), ...(r?.code ? { code: r.code } : {}) };
     }
     if (r.queued) return { ok: true, queued: true, kind: 'task', entry: text, list: name, message: t('circle.lists.subtask_held', { text, name }) };
+    // a claimant not confirmed yet gets a PROVISIONAL subtask: it shows under the task once the claim is confirmed, so
+    // the answer says it waits, never a plain "added" for something the person does not see yet
+    if (r.provisional) return { ok: true, provisional: true, itemId: r.task?.id ?? null, kind: 'task', entry: text, list: name, message: t('circle.lists.subtask_provisional', { text, name }) };
     return { ok: true, itemId: r.task?.id ?? null, kind: 'task', entry: text, list: name, message: t('circle.lists.added', { text, name }) };
   };
 

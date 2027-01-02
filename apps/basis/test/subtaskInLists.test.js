@@ -86,6 +86,14 @@ describe('a task on a list takes subtasks', () => {
     expect(r.message).toContain('circle.lists.subtask_held');
   });
 
+  it('a provisional subtask (the claim is not confirmed yet) is an answered add that says it waits on the claim', async () => {
+    const { ops } = fresh({ addSubtask: async () => ({ queued: false, provisional: true, task: { id: 'sub-p' }, depth: 2 }) });
+    const { task } = await listWithTask(ops);
+    const r = await ops.addToList({ circleId: C, list: task.itemId, text: 'Later' });
+    expect(r).toMatchObject({ ok: true, provisional: true, itemId: 'sub-p' });
+    expect(r.message, 'it said "added" for a subtask that does not show under its task yet').toContain('circle.lists.subtask_provisional');
+  });
+
   it('with no subtask op composed, an add under a task is refused and nothing is written', async () => {
     const { ops, store } = fresh();
     const { task } = await listWithTask(ops);

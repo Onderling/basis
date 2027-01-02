@@ -31,6 +31,16 @@ describe('a refused subtask says why, in the person\'s language', () => {
       }
     });
 
+    it(`the lists' answers to an add under a task that waits are sentences in ${lng}`, () => {
+      for (const key of ['circle.lists.subtask_provisional', 'circle.lists.subtask_held']) {
+        const said = t(key, { text: 'Fietsen eruit', name: 'Schuur' }, lng);
+        expect(typeof said, `${key} in ${lng}`).toBe('string');
+        expect(said, `${key} in ${lng} came back as its raw key`).not.toBe(key);
+        expect(said).toContain('Fietsen eruit');
+        expect(said).toContain('Schuur');
+      }
+    });
+
     it(`the Tasks tab's label is still a string in ${lng}`, () => {
       const label = t('circle.tabs.tasks', {}, lng);
       expect(typeof label).toBe('string');

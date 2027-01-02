@@ -5486,6 +5486,10 @@
       "text": "Afgevinkt.",
       "doc": "The composable lists feature, spoken from the waist."
     },
+    "subtask_provisional": {
+      "text": "'{{text}}' wacht tot je claim op '{{name}}' bevestigd is: dan staat hij eronder.",
+      "doc": "The answer to an add under a task in the Lists view by a claimant whose claim is not confirmed yet: the subtask is made provisionally and shows under the task once the claim is confirmed (dropped if the claim loses)."
+    },
     "subtask_held": {
       "text": "'{{text}}' wacht op een beheerder: een subtaak zo diep onder '{{name}}' vraagt om hun ja.",
       "doc": "The answer to an add under a task in the Lists view when the subtask would be deeper than the circle's approval depth: the tasks app filed a request, the subtask waits for an admin's or coordinator's yes."

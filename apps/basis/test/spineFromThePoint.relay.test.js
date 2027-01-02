@@ -427,6 +427,8 @@ describe('spine statements only from the point', () => {
       expect(moved?.point?.ok, JSON.stringify(moved?.point)).toBe(true);
       expect(await until(() => (A.agent.spineClosedCircles().includes(GROUP) ? true : null), { timeout: 10000, step: 100 }), 'the phone never closed the circle').toBe(true);
       const before = ownRoleStatements(A).length;
+      // what Anna had said of Bea's role before this act: a statement from an earlier case can carry the same role
+      const had = new Set(ownRoleStatements(A).map((x) => x.body.hash));
       const want = (await roleOnAt(A, B.pubKey)) === 'admin' ? 'member' : 'admin';
       const r = await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: GROUP, memberWebid: B.pubKey, role: want });
       expect(r?.waitingCatchUp, `the act did not say it waits: ${JSON.stringify(r)}`).toBe(true);
@@ -439,7 +441,7 @@ describe('spine statements only from the point', () => {
       released = true;
       await A.agent.sa.connectivityRestored();
       await A.agent.spineCatchUpAgain();
-      const s = await until(() => ownRoleStatements(A).find((x) => x.body.payload?.role === want) ?? null, { timeout: 20000, step: 200 });
+      const s = await until(() => ownRoleStatements(A).find((x) => !had.has(x.body.hash) && x.body.payload?.role === want) ?? null, { timeout: 20000, step: 200 });
       expect(s, 'the waiting act never landed').toBeTruthy();
       expect(s.body.parentHash, 'it did not chain on the head the box had signed').toBe(head);
       expect(await until(async () => ((await roleOnAt(B, B.pubKey)) === want ? true : null), { timeout: 20000, step: 200 }), 'Bea never saw the change').toBe(true);

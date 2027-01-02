@@ -16,6 +16,7 @@ import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { RECORD_STATEMENTS } from '@onderling/item-store';
 import { ownAsk, askerOf, answerTo } from './ownAsk.js';
+import { isAskBack } from './restoredCircleAskBack.js';
 
 export const GOV_CATCHUP_REQUEST = 'circle-governance-catchup-request';
 export const GOV_CATCHUP_BATCH   = 'circle-governance-catchup-batch';
@@ -59,7 +60,7 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
    *  `extraStatementsFor` adds DURABLE-HEAD statements whose lane entries aged out (the items-lane
    *  relationship: the entry compacts, the head survives elsewhere and is still the ORIGINAL signed
    *  statement — the receiver's ingest gate verifies it exactly like a live one). Deduped by hash. */
-  async function onRequest(fromPeerAddr, payload) {
+  async function onRequest(fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== REQ) return;
     const { circleId } = payload;
     if (typeof circleId !== 'string' || !circleId) return;
@@ -106,7 +107,12 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       // …and, when asked, my own announcement (only mine: the lane's own option says how to build it)
       let own = null;
       if (payload.withOwnAddress === true && typeof ownAnnouncementFor === 'function') { try { own = ownAnnouncementFor(circleId) ?? null; } catch { own = null; } }
-      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload), ...(own ? { announcement: own } : {}) }, { circleId });
+      // AN ASK-BACK IS ANSWERED AS THE ADDRESS IT ARRIVED AT, and no other. The asker does not admit that address yet and
+      // lets in only the answer that comes from it (restoredCircleAskBack.js `admits`). The address this member is
+      // otherwise spoken to from (speakAsHeard.js) can be an older one, which the asker may have folded as retired: the
+      // answer sent as that one was refused at its door, and it never learned the address it asked.
+      const asAsked = isAskBack(payload) && typeof to === 'string' && to ? { sendAs: to, requireSendAs: true } : {};
+      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload), ...(own ? { announcement: own } : {}) }, { circleId, ...asAsked });
     } catch { /* serving is best-effort — the requester retries on its next reconnect */ }
   }
 

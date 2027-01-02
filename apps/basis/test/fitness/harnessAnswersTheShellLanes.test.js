@@ -23,7 +23,8 @@ import { EventLog } from '../../src/eventLog.js';
 const KNOWN_GAPS = {};
 
 let node = null;
-afterAll(async () => { if (node) await teardown(node).catch(() => {}); });
+let second = null;
+afterAll(async () => { if (node) await teardown(node).catch(() => {}); if (second) await teardown(second).catch(() => {}); });
 
 describe('the real-agent harness answers the lanes the shells compose', () => {
   it("every subtype in the shells' lane table is answered by the harness node", async () => {
@@ -38,5 +39,21 @@ describe('the real-agent harness answers the lanes the shells compose', () => {
     expect(missing, `the harness node does not answer: ${missing.join(', ')}`).toEqual([]);
     const stale = Object.keys(KNOWN_GAPS).filter((s) => harness.has(s) || !shell.has(s));
     expect(stale, 'a listed gap the harness now answers (or the shells no longer register): remove it').toEqual([]);
+  });
+
+  // A refusal of a retired address pulls from the retiring member only (catchUpAfterRefusal.js `refusedRetired`): the
+  // pull a shell registers answers `{asked}` and honours `members`. The harness once registered a pull of every lane
+  // from everyone and ignored both, so a relay test of that path proved the harness's pull, not the shells'.
+  it('the pull after a refusal is the one the shells register', async () => {
+    second = await bootRealAgentNode('refusal-pull');
+    let shellPull = null;
+    const registered = second.agent.setCatchUpAfterRefusal;
+    second.agent.setCatchUpAfterRefusal = (fn, o) => { shellPull = fn; return registered(fn, o); };
+    const eventLog = new EventLog({ initial: [], muted: [] });
+    const govRail = makeGovernanceRail({ eventLog, circleIdentityFor: second.agent.circleIdentityFor, myRef: '', callSkill: (...a) => second.agent.callSkill(...a) });
+    buildCircleLanes({ agent: second.agent, govRail, eventLog });
+    expect(typeof shellPull).toBe('function');
+    const named = { members: ['no-such-member'] };
+    expect(await second.pullLanes('no-such-circle', named), 'the harness pull, from one named member').toEqual(await shellPull('no-such-circle', named));
   });
 });

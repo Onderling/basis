@@ -29,10 +29,13 @@ import { reached } from './addressIntroductions.js';
  * @param {(circleId: string) => Array<{body: object}>} a.storedStatements  this device's membership lane
  * @param {(circleId: string, act: object) => Promise<object|null>} a.signOnLane  a statement signed by the present address, not written
  * @param {Function} a.callSkill                           the agent's waist
+ * @param {{before: Function, after: Function}} [a.tellPresent]  the present address, said once more around the
+ *   retirement of one this device no longer presents (addressIntroductions.js `aroundRetirement`)
  */
 export function createAddressRetirement({
   membershipEmit, profileIdOf, circleSelfRef, circleAddressFor, speakAsHeard, rereadCircleRoster,
   signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere, keyRail, sealHold, loadSpineOutbox, spineOutbox, storedStatements, signOnLane, callSkill,
+  tellPresent = { before: async () => false, after: async () => false },
 }) {
   /** One address's retirement, signed by the root and not said: as the circle's own self (its persona's authority reveals,
    *  its persona's ref says it; the default's, by default). `upTo` is WHERE THE ADDRESS STOPPED (a re-key of the persona's
@@ -60,12 +63,18 @@ export function createAddressRetirement({
   const sayRetirement = async ({ circleId, address, reveal, upTo = null, statement = null }, { ban = true, asKept = false } = {}) => {
     const emit = membershipEmit();
     if (typeof emit !== 'function') return false;
+    // the present address once more, ahead of the retirement: a member that folds the retirement first knows no other
+    await Promise.resolve(tellPresent.before(circleId, address)).catch(() => false);
     const stmt = await emit({
       kind: 'address-revoke', circleId, subject: address,
       payload: payloadOf({ circleId, reveal, upTo }), actor: circleSelfRef(circleId), ...(asKept && statement ? { statement } : {}),
     }).catch(() => null);
     // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
-    if (stmt) { speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId); }
+    if (stmt) {
+      speakAsHeard.retired(circleId, address); rereadCircleRoster(circleId);
+      // …and once as the present address, which a member that did fold it first asks back (not awaited)
+      Promise.resolve(tellPresent.after(circleId, address)).catch(() => false);
+    }
     if (!ban) return !!stmt;
     try {
       // the ban is a key-lane statement on the shared circle key: only the point writes it (handed the ADDRESS — public,

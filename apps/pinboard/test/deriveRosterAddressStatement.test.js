@@ -28,6 +28,16 @@ describe('a member\'s own address statement', () => {
     expect(b.circleAddress).toBe(addrOf(2));
     expect(b.circleAddresses).toEqual([addrOf(2)]);
     expect(b.retiredAddresses.map((r) => r.address)).toEqual([addrOf(1)]);
+    expect(b.retiredAddresses[0].held, 'an address the row itself held').toBe(true);
+  });
+
+  it('the address that signed the move counts as held by the member, also when the row never listed it', () => {
+    // the trail row shows only the address moved to (a re-key's trail row moved on); the old one signed the statement
+    const movedOn = { type: 'membership-redemption', source: { groupId: 'g1', redeemedBy: 'B', circleAddress: addrOf(2), circleAddressProof: proofOf(2) } };
+    const b = deriveRoster({ redemptions: [movedOn], spineStatements: [
+      said(2, { authorKey: addrOf(7) }), { kind: 'address-revoke', author: 'B', subject: addrOf(7) }, { kind: 'address-revoke', author: 'B', subject: addrOf(8) },
+    ] }).find((m) => m.webid === 'B');
+    expect(b.retiredAddresses.map((r) => [r.address, r.held === true])).toEqual([[addrOf(7), true], [addrOf(8), false]]);
   });
 
   it('two moves: the last primary statement wins, both earlier addresses retired', () => {

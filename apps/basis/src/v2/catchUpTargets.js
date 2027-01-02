@@ -1,5 +1,5 @@
 /** The live per-circle addresses on a roster row, the primary first, each once. */
-const liveAddressesOf = (row) => [...new Set([row?.circleAddress, ...(Array.isArray(row?.circleAddresses) ? row.circleAddresses : [])])]
+export const liveAddressesOf = (row) => [...new Set([row?.circleAddress, ...(Array.isArray(row?.circleAddresses) ? row.circleAddresses : [])])]
   .filter((a) => typeof a === 'string' && a);
 
 /**

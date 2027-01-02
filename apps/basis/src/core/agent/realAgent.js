@@ -1423,7 +1423,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       `[realAgent] no roster recorded for own circle address ${String(ownAddress).slice(0, 12)}… — `
       + 'traffic to it is REFUSED until this circle\'s membership has been read (a read is under way).',
     ),
-    onRefused: (info) => (info.reason === SENDER_REASON.STRANGER && (refusalCatchUp.refused(info.circleId), restoredAskBack.askBack(info.circleId, info.from)), console.warn(refusalLine(info))),
+    // …and an address its member retired starts one pull per window from that member's live addresses, and is never asked back (catchUpAfterRefusal.js)
+    onRefused: (info) => (info.reason === SENDER_REASON.STRANGER && (refusalCatchUp.refused(info.circleId), restoredAskBack.askBack(info.circleId, info.from)), info.reason === SENDER_REASON.RETIRED && refusalCatchUp.refusedRetired(info.circleId, info.retiredBy), console.warn(refusalLine(info))),
     // The transition, said out loud (B6). These members are still accepted on their canonical key
     // because refusing them would make them undeliverable rather than pseudonymous — a shrinking
     // set, not an open door, and the only way to know which it is in practice is to print it.
@@ -4852,6 +4853,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     membershipEmit: () => membershipEmit, profileIdOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, speakAsHeard, rereadCircleRoster: (c) => rereadCircleRoster(c),
     signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere: (a) => opts.pinboardControlAgent?.revokeRecipient?.(a), keyRail: () => keyRail, sealHold, loadSpineOutbox, spineOutbox,
     storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a),
+    // the present address said once more around a retirement (addressIntroductions.js); the one before it is waited for, but not for long
+    tellPresent: { before: (c, retired) => bounded(introductions.aroundRetirement.before(c, retired)), after: (c, retired) => introductions.aroundRetirement.after(c, retired) },
   });
   const bounded = (p, ms = 3000) => Promise.race([p, new Promise((res) => { setTimeout(res, ms); })]);
   const tombstoneDevices = async ({ root, deviceIds }) => {
@@ -4968,6 +4971,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, sayByThePoint: introducedByThePoint.say, otherEpochs: () => otherEpochs,
     // the left address's key, in place before anything is said from it (the shell's circle install may come later)
     holdLeft,
+    send: (to, payload, o) => peerSend(to, payload, o), holds: (addr) => Boolean(sa.agent.security?.selfIdentityFor?.(addr)),   // the send gate, for the announcement that names its address; and whether this device holds an address's key
   });
   const ownRowOf = async (c) => ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => m?.webid === circleSelfRef(c)) ?? null;
   // what a re-key still owes when the app closes in it: signed before the move, finished at the next start (owedRetirements.js)
@@ -6517,7 +6521,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           // round starts here, also when a PERSON KEY lands (which addresses it vouches for decides who holds the key); only
           // on the device that owns the circle's root (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
           if (cid && (k === 'address-revoke' || k === PERSON_KEY_KIND)) {
-            if (k === 'address-revoke' && a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
+            if (k === 'address-revoke' && a[1].body.payload?.authorRef === circleSelfRef(cid)) {
+              speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
+              introductions.aroundRetirement.after(cid, a[1].body.subject).catch(() => false);   // …and the present address is said once, as itself (addressIntroductions.js)
+            }
             Promise.resolve(opts.pinboardControlAgent?.audienceRound?.(cid)).catch(() => { /* the next round tries again */ });
           }
         }
@@ -6974,9 +6981,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     try {
       const ann = currentAddressAnnouncement(circleId);
       if (ann) {
-        await sendCircleScoped(to, {
-          subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `reintro:${current}:${to}:${Date.now()}`,
-        }, { circleId }, decision);
+        await sendCircleScoped(to, { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `reintro:${current}:${to}:${Date.now()}` }, { circleId }, decision);
+        // …and as the current address too, when that older one is an address this device retired (addressIntroductions.js)
+        await introductions.againAsPresent(circleId, to).catch(() => false);
       }
     } catch (err) { console.warn(`[circle-address] could not introduce my current address again: ${err?.message ?? err}`); }
   }
@@ -10204,7 +10211,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed, setMembershipCarryOn: (fn) => { heldCarryOn.fn = typeof fn === 'function' ? fn : null; },   // membershipStored.js; heldBindings.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
-    setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
+    setCatchUpAfterRefusal: (fn, o) => refusalCatchUp.setPull(fn, o),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,

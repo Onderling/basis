@@ -72,6 +72,19 @@ describe('a member is spoken to from the address it admits', () => {
     expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
   });
 
+  it('says when a member is spoken to from an address this device retired, so the caller can also speak as the current one', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'a0');
+    s.heard(C, 'bob', 'a0');
+    expect(s.spokenFromRetired(C, 'bob', 'a1', holdsAll), 'an older address, not retired').toBe(false);
+    s.retired(C, 'a0');
+    expect(s.spokenFromRetired(C, 'bob', 'a1', holdsAll), 'retired, and the member not heard since: spoken to as the current one').toBe(false);
+    s.heard(C, 'bob', 'a0');   // a request of the member's that crossed the retirement looks like this too
+    expect(s.speakAs(C, 'bob', 'a1', holdsAll)).toBe('a0');
+    expect(s.spokenFromRetired(C, 'bob', 'a1', holdsAll)).toBe(true);
+    s.heard(C, 'bob', 'a1');
+    expect(s.spokenFromRetired(C, 'bob', 'a1', holdsAll), 'it wrote to the current one').toBe(false);
+    expect(s.spokenFromRetired(C, 'never-heard', 'a1', holdsAll)).toBe(false);
+  });
   it('after a restart, an address marked moved off AFTER the current one was seen still ranks older than it', () => {
     // at boot an envelope to the current address can land before the previous root's address is marked moved off
     const s = createSpeakAsHeard();

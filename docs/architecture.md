@@ -1762,7 +1762,13 @@ address it moved off and speaks to that member from it, introducing the current 
 writes to the current one (`speakAsHeard.js`); one previous root is kept sealed beside the current one so this
 survives a restart (decided 2026-12-07). And after a refusal: a device that refused an unknown key remembers only that
 the circle refused something, and pulls the circle's lanes once when its roster next gains a key
-(`catchUpAfterRefusal.js`); it keeps no refused envelopes.
+(`catchUpAfterRefusal.js`); it keeps no refused envelopes. An address its member retired is not waited for, since the
+roster never gains it back: the door refuses it plainly (only an address that member's own row held counts), and that
+refusal pulls the lanes by itself from that member's live addresses, at most once per window per circle; the window
+grows while such pulls bring nothing. So a member that folded the retirement before what the old address still
+carried (the rotation) ends where one that took them in the order sent does, after that one pull. Around a retirement
+the device also says its present address once more, before it as the address each member still admits and after it
+as itself, and it answers an ask-back as the address that was asked (decided 2027-01-01).
 
 *A restored device* derives the person's address keys again and would fork its own chain if it signed before its
 history arrived. So it starts under the **restore hold** (`restoreHold.js`, decided 2026-12-03): nothing is signed as

@@ -673,7 +673,12 @@ export function deriveRoster({
       const cuts = revokedUpTo.get(rec.webid);
       // ONE CUT FROM ALL THAT WERE SAID, whatever their order: two members who heard them differently hold one roster
       const cutOf = (a) => { const said = [...cuts.get(a)].sort(); return said.length > 1 && typeof earliestCut === 'function' ? (earliestCut(a, said) ?? said[0]) : said[0]; };
-      const retiredOf = (a) => ({ address: a, atSeq: revoked.get(a), ...(cuts?.has(a) ? { upTo: cutOf(a) } : {}) });
+      // `held`: THIS MEMBER'S ROW HELD THE ADDRESS, as the fold itself can tell: it stood in the row's own set (proven
+      // with a link that names the member, or its primary), or it signed the statement that handed the member's place
+      // over. A retirement can name any address; the sender check refuses an address as retired only when it was the
+      // author's own (circleSenderAuthorization.js), so that nobody retires a newcomer's address for them.
+      const own = new Set([...addressSet, ...(handedOver.get(rec.webid) ?? []).flatMap((h) => [h.from, h.to])]);
+      const retiredOf = (a) => ({ address: a, atSeq: revoked.get(a), ...(cuts?.has(a) ? { upTo: cutOf(a) } : {}), ...(own.has(a) ? { held: true } : {}) });
       const retired = addressSet.filter((a) => revoked.has(a)).map(retiredOf);
       addressSet = addressSet.filter((a) => !revoked.has(a));
       if (primary && revoked.has(primary)) {

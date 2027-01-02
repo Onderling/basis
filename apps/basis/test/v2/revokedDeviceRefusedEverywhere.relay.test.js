@@ -73,7 +73,9 @@ describe('a person\'s revoked device is refused on every circle message', () => 
     it(`${subtype}: what the revoked device sends is refused by Bea's sender check and never kept`, async () => {
       const ctx = { cato: laptop, bram: bea, circleId: CIRCLE, to: [bea.agent.circleAddressFor(CIRCLE)] };
       if (write.railOf) expect(write.railOf(bea), `Bea has no rail for ${subtype}: the case proves nothing`).toBeTruthy();
-      await refusedAtSenderCheck({ receiver: bea, circleId: CIRCLE, lane: subtype, send: () => write.send(ctx), isOurs: write.isOurs });
+      // told apart by its sender: Bea's device pulls the circle's lanes when it refuses the retired address, and the phone's
+      // honest answers are batches of the very kinds the laptop sends
+      await refusedAtSenderCheck({ receiver: bea, circleId: CIRCLE, lane: subtype, send: () => write.send(ctx), isOurs: write.isOurs, sentBy: [retired, laptop.pubKey] });
       if (write.landed) expect(write.landed(ctx), `the revoked device's ${subtype} landed on Bea`).toBe(false);
       expect(await annaOn(bea), `${subtype}: Bea's row for Anna moved`).toEqual([fresh]);
     }, 90_000);

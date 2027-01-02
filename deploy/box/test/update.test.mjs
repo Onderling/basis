@@ -223,12 +223,49 @@ test('a repo that tags its releases: an untagged head is not taken until its tag
   assert.notEqual(b.headOfBox(), plain, 'ALLOW_UNTAGGED takes it');
 });
 
-test('a repo that has never tagged a release (a partner repo) is updated untagged, as before', () => {
+test('a repo that has never tagged a release (a partner repo) is updated untagged, as before, and the box says so once', () => {
   const b = makeBox();
   b.run({ FORCE: '1' });
   const next = b.commit('v2');
   assert.equal(b.run().status, 0);
   assert.equal(b.headOfBox(), next);
+  // a clone that lost its tags would read the same: the judgement is said, once, so it is not made in silence
+  const said = () => (readFileSync(join(b.box, 'box.log'), 'utf8').match(/no release tag reachable/g) ?? []).length;
+  assert.equal(said(), 1);
+  b.commit('v3');
+  assert.equal(b.run().status, 0);
+  assert.equal(said(), 1, 'said once, not at every update');
+});
+
+test('a box that was offline across a RESET release and a plain one after it does not jump over the RESET', () => {
+  const b = makeBox();
+  b.commit('v2', 'v0.2.0');
+  b.run({ FORCE: '1' });
+  const before = b.headOfBox();
+  b.commit('v3'); sh('git', ['-C', b.work, 'tag', '-a', 'v0.3.0', '-m', 'v0.3.0 RESET: the stores start fresh']);
+  const v4 = b.commit('v4', 'v0.4.0');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), before, 'the RESET on the release in between was skipped');
+  assert.match(readFileSync(join(b.box, 'box.log'), 'utf8'), /tagged RESET \(v0\.3\.0\)/);
+  assert.equal(b.run({ ALLOW_RESET: '1' }).status, 0);
+  assert.equal(b.headOfBox(), v4);
+});
+
+test('a fetch that fails every tick (a moved tag) is alerted once after FETCH_FAIL_ALERT tries, not in silence', () => {
+  const b = makeBox();
+  b.commit('v2', 'v0.2.0');
+  b.run({ FORCE: '1' });
+  // the tag is moved on the remote: the box's `fetch --tags` refuses to clobber its own copy, every minute
+  b.commit('v3');
+  sh('git', ['-C', b.work, 'tag', '-f', '-a', 'v0.2.0', '-m', 'v0.2.0 moved']);
+  sh('git', ['-C', b.work, 'push', '-q', '-f', '--tags', 'origin', 'live']);
+  const said = () => (readFileSync(join(b.box, 'box.log'), 'utf8').match(/fetch has failed 2 times in a row/g) ?? []).length;
+  b.run({ FETCH_FAIL_ALERT: '2' });
+  assert.equal(said(), 0, 'one failure is not alerted');
+  b.run({ FETCH_FAIL_ALERT: '2' });
+  assert.equal(said(), 1, 'the second failure in a row is');
+  b.run({ FETCH_FAIL_ALERT: '2' });
+  assert.equal(said(), 1, 'and only once');
 });
 
 test("the box's data-break pattern is release:check's (one rule, one place)", async () => {

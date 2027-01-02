@@ -165,11 +165,15 @@ reads it on the box (`tail /opt/onderling/box.log`, or under `BOX_DIR`). Anythin
 repo tags every release on `live`), a new head that carries no tag of its own is not taken: the box logs once that it
 waits for the tag, takes it at the first minute the tag is there, and so reads `RESET` from that tag. A head still
 untagged after `TAG_WAIT` seconds (1800) is said again, with the alert line, and still not taken; `ALLOW_UNTAGGED=1`
-takes it by hand. A repo that never tagged (a partner repo) is taken untagged, as before.
+takes it by hand. A repo that never tagged (a partner repo) is taken untagged, as before; the box logs that judgement
+once, since a clone that lost its tags reads the same. A fetch that fails every minute (a tag moved on the remote, which
+`fetch --tags` refuses) is said once with the alert line after `FETCH_FAIL_ALERT` failures in a row (30).
 
 A release whose annotated tag has `RESET` in its FIRST line (a data reset by the no-backwards-compat rule) is refused
-until the box is run with `ALLOW_RESET=1`. So is a release that adds a `*.data-break.json` declaration the box does not
-have yet (the file `npm run release:check` reads), tag or no tag, for a repo that does not tag. `touch HOLD` before the merge and `rm HOLD` after the tag stay the release order; `npm run release:check` asks
+until the box is run with `ALLOW_RESET=1`; every tag between the running version and the new head is read, so a box
+that was offline across a RESET release and a later plain one does not jump over the break. A release that adds a
+`*.data-break.json` declaration the box does not have yet (the file `npm run release:check` reads) is refused as well,
+whether its tag says RESET or not. `touch HOLD` before the merge and `rm HOLD` after the tag stay the release order; `npm run release:check` asks
 for both when a data break is declared. **`ROLLBACK=1 update.sh`** is the way back by hand, for a release whose
 health gate was green but which the household says is wrong: it returns to `previousGood` (the version before the
 newest green one), which becomes `lastGood` again; the abandoned release is not taken again, a newer one is. `FORCE=1 update.sh` rebuilds without a new sha (the first

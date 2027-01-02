@@ -160,7 +160,19 @@ for name in $(repo_names); do
       if [ "$remote" = "${rsha:-}" ] && [ $(( $(date +%s) - ${rat:-0} )) -lt "${RETRY_AFTER:-300}" ]; then continue; fi
     fi
   fi
-  $GIT -C "$d" fetch -q origin "$br" --tags 2>>"$BOX_DIR/box.log" || { log "fetch failed for $name — keeping $(state_sha "$name")"; continue; }
+  # A fetch that fails every tick (a tag moved on the remote: `--tags` refuses to clobber the box's copy) would keep the
+  # box on its version in silence: after FETCH_FAIL_ALERT failures in a row (30, half an hour) it is said once, with
+  # the alert line. `.fetchfail-<repo>` counts them; a fetch that works removes it.
+  if ! $GIT -C "$d" fetch -q origin "$br" --tags 2>>"$BOX_DIR/box.log"; then
+    nfail=$(( $(cat "$BOX_DIR/.fetchfail-$name" 2>/dev/null || echo 0) + 1 )); echo "$nfail" > "$BOX_DIR/.fetchfail-$name"
+    log "fetch failed for $name — keeping $(state_sha "$name")"
+    if [ "$nfail" = "${FETCH_FAIL_ALERT:-30}" ]; then
+      log "$name: the fetch has failed $nfail times in a row — the box stays on its version (a moved tag? see the fetch errors above)"
+      alert "$name: fetch failing for $nfail minutes; not updating"
+    fi
+    continue
+  fi
+  rm -f "$BOX_DIR/.fetchfail-$name"
   new="$($GIT -C "$d" rev-parse "origin/$br")"
   if [ "$new" = "$cur" ] && [ "${FORCE:-0}" != 1 ]; then continue; fi
   if [ "${FORCE:-0}" != 1 ] && [ "$new" = "$(cat "$BOX_DIR/.abandoned-$name" 2>/dev/null)" ]; then continue; fi
@@ -169,8 +181,15 @@ for name in $(repo_names); do
   # when a tag is reachable from the version this box runs; a head without a tag of its own then waits for one (said
   # once; after TAG_WAIT seconds, 1800, said again with an alert, still not taken). A repo that never tagged (a partner
   # repo) is taken as before. ALLOW_UNTAGGED=1 takes an untagged head by hand.
-  if [ "$new" != "$cur" ] && [ "${ALLOW_UNTAGGED:-0}" != 1 ] \
-     && $GIT -C "$d" describe --tags --abbrev=0 "$cur" >/dev/null 2>&1 \
+  # A repo judged untagged is said once (`.notags-<repo>`): a clone that lost its tags reads the same, and that
+  # judgement is not made in silence.
+  tags_releases=0
+  if $GIT -C "$d" describe --tags --abbrev=0 "$cur" >/dev/null 2>&1; then tags_releases=1; rm -f "$BOX_DIR/.notags-$name"
+  elif [ ! -f "$BOX_DIR/.notags-$name" ]; then
+    log "$name: no release tag reachable from $cur — taking its heads untagged (a repo that does not tag its releases)"
+    : > "$BOX_DIR/.notags-$name"
+  fi
+  if [ "$new" != "$cur" ] && [ "${ALLOW_UNTAGGED:-0}" != 1 ] && [ "$tags_releases" = 1 ] \
      && [ -z "$($GIT -C "$d" tag -l --points-at "$new" 2>/dev/null)" ]; then
     wsha="" wat="" wsaid=""; read -r wsha wat wsaid < "$BOX_DIR/.untagged-$name" 2>/dev/null || true
     if [ "${wsha:-}" != "$new" ]; then
@@ -184,9 +203,12 @@ for name in $(repo_names); do
     continue
   fi
   rm -f "$BOX_DIR/.untagged-$name"
-  msg="$($GIT -C "$d" tag -l --format='%(contents:subject)' --points-at "$new" 2>/dev/null | head -1)"
-  if [[ "$msg" == *RESET* ]] && [ "${ALLOW_RESET:-0}" != 1 ]; then
-    log "$name: $new is tagged RESET — refusing without ALLOW_RESET=1"; alert "$name: release $new needs a data reset; held"
+  # RESET is read from EVERY release between the running version and the new one, not only the newest: a box that was
+  # offline across a RESET release and a plain one after it must not jump over the break.
+  resets="$($GIT -C "$d" for-each-ref --merged "$new" --no-merged "$cur" --format='%(refname:short) %(contents:subject)' refs/tags 2>/dev/null \
+    | grep RESET | cut -d' ' -f1 | tr '\n' ' ' | sed 's/ $//')" || resets=""
+  if [ -n "$resets" ] && [ "${ALLOW_RESET:-0}" != 1 ]; then
+    log "$name: $new is tagged RESET ($resets) — refusing without ALLOW_RESET=1"; alert "$name: release $new needs a data reset; held"
     echo "$new $(date +%s)" > "$BOX_DIR/.refused-$name"; continue
   fi
   # the same refusal for a break the release declares, tag or no tag (a diff that cannot be read counts as one)
